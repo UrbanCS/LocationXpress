@@ -58,6 +58,23 @@ function run(string $dir,string $a,array $in,bool $admin,?int $time=null,array $
     try {
         $path=$dir.'/data.json'; $now=$time??time();
         if ($admin && isset($ctx['rights'])) authorizeAction($a,$ctx);
+        if (str_starts_with($a,'review.')) {
+            check($admin && !empty($ctx['manager']) && $tenant!=='main' && ($ctx['company']??'')===$tenant,'Espace privé requis.');
+            require_once __DIR__.'/review.php';
+            // No inventory updates, contract processing or notification delivery during review.
+            $previous=loadState($base,$tenant,$path);
+            check($previous!==null,'Entreprise non disponible.');
+            $state=$previous;
+            $result=stockReview($state,substr($a,7),$in,$tenant,$now);
+            if ($state!==$previous) {
+                $state['now']=$now;
+                auditChange($state,$a,$ctx['actor']??'Responsable');
+                $state['version']++;
+                saveState($base,$tenant,$path,$state,$previous);
+                $result['newVersion']=$state['version'];
+            }
+            return ['result'=>$result];
+        }
         $settings['rights']=$ctx['rights']??RIGHTS;
         $square=new SquareGateway($dir,$ctx,$now);
         if ($a==='_oauth') return $square->callback($in);

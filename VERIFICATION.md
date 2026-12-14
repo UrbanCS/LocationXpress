@@ -1,6 +1,6 @@
 # Vérification de la démo LocationXpress
 
-**14 décembre 2026 · Joomla · Version 1.5.0**
+**14 décembre 2026 · Joomla · Version 1.6.1**
 
 [Gestion](https://locationxpress.ca/gestion/) · [Démo sans compte](https://locationxpress.ca/gestion/demo/) · [Accès du personnel](https://locationxpress.ca/administrator/index.php?option=com_locationxpress#acces) · [Catalogue public](https://locationxpress.ca/index.php?option=com_locationxpress) · [Paiements](https://locationxpress.ca/administrator/index.php?option=com_locationxpress#paiements)
 
@@ -13,7 +13,7 @@ La démo est installée. Le compte Square du client n’est pas connecté. Les p
 | Accès du personnel | Déployé | Connexion autonome, invitations à usage unique, modification de mot de passe, expiration et désactivation. Gestion des comptes réservée à Joomla. |
 | Gestion Square par entreprise | Déployée | Droit accordé au compte invité avant activation, avec ses propres dossiers et son catalogue. Connexion effective du commerçant à valider avec ses clés. |
 | Démo sans compte | Déployée | Le menu DEMONSTRATION ouvre un tableau de bord isolé. Deux sessions distinctes testées en ligne. Le catalogue principal reste séparé. |
-| Import de l’inventaire | Fonctionnel en démo | CSV et XLSX au comptoir, CSV de test dans la démo publique, lecture des quantités et tarifs, détection de doublons et annulation du lot en cas d’erreur. Aucun export du client fourni. |
+| Import de l’inventaire | Déployé | Import CSV et XLSX au comptoir, CSV de test en démo et relevé de comptage Excel en validation privée. Les lignes de comptage restent distinctes du stock actif. |
 | Commande client | Fonctionnel en démo | Conversion soumission → commande → réservation testée. |
 | Demi-journée, journée, mois de 28 jours | Fonctionnel en démo | Raccourcis 4 h, 1 jour, 7 jours, 28 jours. Deux cycles successifs testés sans double facture. |
 | Confirmation au client | Partiel | Canal courriel testé sur une adresse autorisée. Premier test classé en indésirables, deuxième visible dans la boîte de réception après activation de DKIM et publication de DMARC en observation. Twilio reste à connecter. |
@@ -30,6 +30,12 @@ La démo est installée. Le compte Square du client n’est pas connecté. Les p
 | Couleurs des clients | Fonctionnel en démo | Vert au compte, jaune sur réception, rouge dépôt requis, noir bloqué, gris autre. Contrôle serveur des comptes bloqués. |
 | Présentation et téléphone | Fonctionnel en démo | Navigation sombre et orange, recherche, actions rapides, photos, répartition, départs sur 30 jours et alertes. Pas de défilement horizontal constaté sur les vues testées. |
 
+## Contrôles de la version 1.6.1
+
+- Comparaison des valeurs de chaque cellule avec une lecture Excel indépendante. Empreintes du fichier et des lignes identiques après relecture sur le serveur. Les six fiches du catalogue sont restées inchangées.
+- Accès contrôlé par entreprise. Les tests couvrent le refus en démo, sur le catalogue, pour les employés et depuis une autre entreprise. Les validations sont testées sur des données fictives.
+- Sauvegarde chiffrée et contrôle de restauration SQL après l’import. Les données sources et les notes de validation sont conservées hors du dépôt.
+
 ## Contrôles de la version 1.5
 
 - Deux espaces et 237 dossiers, exemples compris, relus après migration MySQL. Catalogue, accès et réglages de communication conservés. Une copie issue de MySQL a été restaurée dans une génération de test puis la transaction a été annulée. Le 14 décembre à 13 h 35, le serveur a confirmé sa première copie automatique avec contrôle de restauration. Les deux catalogues, la démo et le portail de gestion répondaient après la bascule.
@@ -41,11 +47,11 @@ La démo est installée. Le compte Square du client n’est pas connecté. Les p
 
 1. Utiliser une application Square du client. Suivre le [guide de configuration](SQUARE.md). Réaliser un parcours complet dans son Sandbox, puis une transaction réelle expressément autorisée.
 2. Connecter Twilio avec le compte de l’entreprise et vérifier le SMS sur un numéro de test autorisé. L’acceptation par un fournisseur ne prouve pas la lecture ou la livraison.
-3. Remplacer l’inventaire fictif, isoler les données de démonstration et faire confirmer la durée de la demi-journée, les tarifs, les frais et les taxes. Les valeurs actuelles de 4 heures, 5 % par heure commencée et 13 % de taxe sont illustratives.
+3. Valider les quantités du relevé privé et prévoir la mise en service séparée des exemples. Faire confirmer la durée de la demi-journée, les tarifs, les frais et les taxes. Les valeurs actuelles de 4 heures, 5 % par heure commencée et 13 % de taxe sont illustratives.
 4. Prévoir les copies hors hébergement, la reprise sur un serveur de secours, les droits effectifs de chaque employé et le rapprochement comptable. Rapprocher les opérations faites hors application et les litiges dans Square.
 
 ## Preuves reproductibles
 
-Les commandes `php dev/tests.php`, `php dev/square-tests.php`, `php dev/square-tests.php --company`, `node dev/portal-tests.mjs`, `php dev/channel-tests.php`, `php dev/storage-tests.php` et `php dev/finance-tests.php` exécutent respectivement 42, 53, 54, 58, 28, 16 et 16 contrôles (267 au total) sur des données temporaires. La suite du portail lance un serveur local et teste notamment la connexion, la révocation, la protection des formulaires et les données fictives de la démo. Les appels à Square, au transport de courriel et à Twilio sont simulés dans ces suites. Les essais incluent la signature des notifications, le refus d’un montant différent, une notification en double, les délais de paiement et l’isolement des contrats de démonstration.
+Les commandes `php dev/tests.php`, `php dev/square-tests.php`, `php dev/square-tests.php --company`, `node dev/portal-tests.mjs`, `php dev/channel-tests.php`, `php dev/storage-tests.php` et `php dev/finance-tests.php` exécutent respectivement 42, 53, 54, 62, 28, 31 et 16 contrôles (286 au total) sur des données temporaires. La suite du portail lance un serveur local et teste notamment la connexion, la révocation, la protection des formulaires et les données fictives de la démo. Les appels à Square, au transport de courriel et à Twilio sont simulés dans ces suites. Les essais incluent la signature des notifications, le refus d’un montant différent, une notification en double, les délais de paiement et l’isolement des contrats de démonstration.
 
 La feuille de route de la rencontre évoque aussi des intégrations comptables, GPS, marketing et un portail complet par client. Elles ne figurent pas parmi les fonctions livrées dans cette phase. Le lien individuel est limité au dossier concerné.

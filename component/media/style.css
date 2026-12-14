@@ -296,3 +296,15 @@ article .btn{margin-top:auto}
  .dialoghead{position:static}
  dl>div,.orderline,.bill{break-inside:avoid}
 }
+/* Relevé de comptage privé */
+.countStats,.countDetail{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0}
+.countStats>div,.countDetail>div{background:var(--pale);padding:10px;border-radius:10px;font-size:13px;overflow-wrap:anywhere}
+.countStats b{display:block;font-size:21px}
+.countDetail dt{color:var(--sub);font-size:12px}
+.countDetail dd{margin:4px 0 0;font-weight:600;white-space:pre-wrap}
+.countNav{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:8px 0;font-size:13px}
+#reviewResults{scroll-margin-top:80px}
+#reviewResults small,.countProof code{display:block;overflow-wrap:anywhere;margin-top:4px}
+.countProof{margin-top:16px;color:var(--sub);font-size:13px}
+.countProof summary{cursor:pointer}
+@media(max-width:650px){.countStats,.countDetail{grid-template-columns:repeat(2,minmax(0,1fr))}}

@@ -2,11 +2,11 @@
 <extension type="component" method="upgrade">
  <name>LocationXpress</name>
  <author>LocationXpress</author>
- <version>1.5.0</version>
+ <version>1.6.1</version>
  <description>Gestion des locations et catalogue de démonstration</description>
  <files folder="site"><filename>locationxpress.php</filename></files>
  <media destination="com_locationxpress" folder="media">
-  <filename>app.js</filename><filename>operations.js</filename><filename>style.css</filename><filename>icons.svg</filename>
+  <filename>app.js</filename><filename>operations.js</filename><filename>review.js</filename><filename>style.css</filename><filename>icons.svg</filename>
   <filename>inter.woff2</filename><filename>outils.png</filename><filename>lucide.txt</filename><filename>inter.txt</filename>
  </media>
  <administration>

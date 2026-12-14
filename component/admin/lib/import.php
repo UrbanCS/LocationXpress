@@ -1,7 +1,7 @@
 <?php
 namespace LX;
 
-function sheet(string $bytes):array {
+function sheet(string $bytes,bool $indexed=false):array {
     check(class_exists(\ZipArchive::class) && function_exists('simplexml_load_string'),'Excel indisponible sur ce serveur. Utilisez un CSV.');
     $file=tempnam(sys_get_temp_dir(),'lx-');
     file_put_contents($file,$bytes);
@@ -34,7 +34,11 @@ function sheet(string $bytes):array {
                     's'=>$strings[(int)$cell->v]??'','inlineStr'=>(string)$cell->is->t,default=>(string)$cell->v
                 };
             }
-            if ($line) $rows[]=$line;
+            if ($line && $indexed) {
+                $index=(int)$row['r'];
+                check($index>0 && !isset($rows[$index]),'Numéro de ligne Excel invalide ou répété.');
+                $rows[$index]=$line;
+            } elseif ($line) $rows[]=$line;
             check(count($rows)<=2001,'Maximum 2 000 lignes par import.');
         }
         $zip->close();

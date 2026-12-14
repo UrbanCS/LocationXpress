@@ -313,7 +313,7 @@ function draw(){
  case 'clients':html=toolbar('Clients',primary('Ajouter un client','customer'))+section('Fiches clients','users',people(customers));break;
  case 'inventory':case 'service':{
    let list=products.filter(p=>(!category||p.cat===category)&&(page!=='service'||p.service));
-   html=toolbar(nav[page][0],btn('Importer','import','','upload')+btn('Exporter','export','stock','download')+primary('Ajouter un outil','product'))+
+   html=toolbar(nav[page][0],(staff&&company&&data.payments?btn('Inventaire privé','review','','package'):'')+btn('Importer','import','','upload')+btn('Exporter','export','stock','download')+primary('Ajouter un outil','product'))+
     section(category||list.length+' produits','package',inventory(list),category?btn('Tout voir','page','inventory','x'):'');
    if(page==='service')html+=section('Travaux prévus','wrench',list.map(p=>'<p><strong>'+esc(p.name)+'</strong> · '+esc(p.serviceNote||'À préciser')+'</p>').join('')+btn('Gérer le parc','page','inventory','arrow-right'));
    break}
@@ -522,7 +522,7 @@ async function accounts(result){
    const permission=p.employee?btn('Modifier les droits','employee',p.login,'settings'):p.square?btn('Retirer l’accès Square','squareRight',p.login,'wallet'):
       p.active||waiting?btn(p.company?'Autoriser Square':'Isoler et autoriser Square','squareRight',p.login,'wallet'):'';
    return '<div class="accessrow"><div><b>'+esc(p.name)+'</b> · '+esc(p.login)+' '+tag(p.active?'Actif':waiting?'À activer':'Inactif',p.active?'green':waiting?'yellow':'')+
-     scope+(waiting?'<small>Code valide jusqu’au '+date(p.until,true)+'</small>':'')+'</div><div class="actions">'+(p.company&&!p.employee?btn('Gérer les avis','channels',p.login,'messages-square'):'')+permission+btn('Nouveau code','reinvite',p.login)+
+     scope+(waiting?'<small>Code valide jusqu’au '+date(p.until,true)+'</small>':'')+'</div><div class="actions">'+(p.company&&!p.employee?btn('Inventaire privé','review',p.login,'package')+btn('Gérer les avis','channels',p.login,'messages-square'):'')+permission+btn('Nouveau code','reinvite',p.login)+
      (p.active||waiting?btn('Désactiver','disable',p.login,'','danger'):'')+'</div></div>'
  }).join('');
  show(staff?'Mon équipe':'Accès du personnel','<div class="actions">'+primary('Inviter un employé','employee','','user')+(staff?'':btn('Créer un accès','invite','','users'))+'</div><p class="hint">'+
@@ -550,6 +550,11 @@ async function prepareAccess(obj,login){
 async function handle(op,arg,el){
  const [id,key,rid]=arg.split(':'), reopen=()=>showJob(id);
  switch(op){
+ case 'review':await openReview(arg);break;
+ case 'reviewImport':await reviewCall('import',{file:review.file,sourceHash:review.preview.sourceHash});break;
+ case 'reviewLine':reviewLine(arg);break;
+ case 'reviewList':reviewList();break;
+ case 'reviewPage':review.page=Number(arg);reviewResults();$('#reviewResults').scrollIntoView({block:'start'});break;
  case 'channels':await loadChannels(arg);break;
  case 'channelBack':showChannels();break;
  case 'testChannel':case 'editChannel':case 'twilio':case 'removeTwilio':case 'receivedChannel':case 'delegateChannels':channelDialog(op,arg);break;
@@ -658,10 +663,13 @@ async function handle(op,arg,el){
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-op]');if(b&&!busy)handle(b.dataset.op,b.dataset.arg||'',b).catch(error)});
 document.addEventListener('input',e=>{
+ if(e.target.id==='reviewQuery'||e.target.id==='reviewFilter'){
+  review.query=$('#reviewQuery').value;review.filter=$('#reviewFilter').value;review.page=0;reviewResults()
+ }
  if(e.target.id==='search'){query=e.target.value;draw()}
  if(e.target.id==='catalogSearch'){query=e.target.value;cards()}
 });
-modal.addEventListener('close',()=>{if(!modal.open)modal.replaceChildren()});
+modal.addEventListener('close',()=>{if(!modal.open){review=null;modal.replaceChildren()}});
 modal.addEventListener('change',e=>{if(e.target.closest('[data-task="create"]'))estimate()});
 document.addEventListener('submit',async e=>{
  e.preventDefault();const f=e.target, a=f.dataset.task,id=f.dataset.id;
@@ -695,10 +703,18 @@ document.addEventListener('submit',async e=>{
      } finally{busy=false}
      return
    }
-   if(a==='import'){
+   if(a==='reviewCheck'){
+     await reviewCall('check',{line:id,checked:!!obj.checked,note:obj.note,revision:review.revision,sourceHash:review.sourceHash});return
+   }
+   if(a==='import'||a==='reviewPreview'){
+     const current=review;
      if(demo&&obj.file.size>100000)throw Error('Choisissez un CSV de 100 Ko maximum.');
      if(obj.file.size>5000000)throw Error('Fichier trop volumineux.');
      const file=await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(fr.result.split(',')[1]);fr.onerror=rej;fr.readAsDataURL(obj.file)});
+     if(a==='reviewPreview'){
+       if(current&&review===current)await reviewCall('preview',{file});
+       return
+     }
      await save(a,{file});return
    }
    if(a==='create'){let o=readOrder();o.cid=o.cid.slice(1);o.paymentMode=data.mode;await save(a,o,r=>showJob(r.id));return}
@@ -721,6 +737,8 @@ async function init(){
   const oauth=admin&&location.hash.startsWith('#paiements');
   const manage=admin&&area==='joomla'&&location.hash==='#acces';
   const backups=admin&&area==='joomla'&&location.hash==='#sauvegardes';
+  const privateCount=admin&&!demo&&location.hash.split('/')[0]==='#inventaire';
+  if(privateCount)page=staff?'inventory':'settings';
   if(backups)page='settings';
   const communications=admin&&location.hash==='#communications';
   if(communications)page='messages';
@@ -728,6 +746,7 @@ async function init(){
   if(oauth)page='settings';
   const r=await call('read');apply(r.data);render();
   if(manage&&data.payments)await accounts();
+  if(privateCount&&data.payments)await openReview(staff?'':location.hash.split('/')[1]);
   if(backups&&data.payments)await maintenance();
   if(communications&&data.canManageChannels)await loadChannels('');
   if(oauth){

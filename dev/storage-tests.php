@@ -36,6 +36,39 @@ try {
     $changed=run($path,'settings',['version'=>$sql['version'],'company'=>'Entreprise B','tax'=>'12','percent'=>3],true,$t,['company'=>$tenant]);
     ok(run($path,'read',[],true,$t)['data']['config']['company']==='Entreprise B' &&
         json_decode(file_get_contents($path.'/data.json'),true)['config']['company']==='Entreprise A','SQL seul utilisé après bascule, ancienne copie intacte');
+    require_once dirname(__DIR__).'/component/admin/lib/review.php';
+    // Build a synthetic count sheet in the test folder, including two identical lines.
+    $line=['012','Équipement "A"','001','00072','','','-2','0','4','0','0','6','22.2','0','0','X','A','0','6'];
+    $xml='<worksheet><sheetData>';
+    foreach ([1=>LX\COUNT_COLUMNS,2=>$line,4=>$line,5=>[' ']] as $i=>$values) {
+        $xml.='<row r="'.$i.'">';
+        foreach ($values as $j=>$value) $xml.='<c t="inlineStr" r="'.chr($j+65).$i.'"><is><t>'.htmlspecialchars($value).'</t></is></c>';
+        $xml.='</row>';
+    }
+    $zip=new ZipArchive();
+    $zip->open($root.'/count.xlsx',ZipArchive::CREATE);
+    $zip->addFromString('xl/worksheets/sheet1.xml',$xml.'</sheetData></worksheet>');
+    $zip->close();
+    $file=file_get_contents($root.'/count.xlsx');
+    $ctx=['company'=>$tenant,'manager'=>true,'rights'=>LX\RIGHTS];
+    $review=fn($op,$in=[])=>run($path,'review.'.$op,$in,true,$t,$ctx)['result'];
+    $input=['tenant'=>$tenant,'file'=>base64_encode($file),'sourceHash'=>hash('sha256',$file)];
+    $before=$db->read(generation($base),$tenant);
+    $preview=$review('preview',$input);
+    ok($preview['totals']['repeated']===1 && $preview['totals']['negative']===2 && !isset($preview['rows']),'aperçu privé et comptage des répétitions');
+    refused(fn()=>$review('import',['tenant'=>'autre']+$input),'entreprise incorrecte refusée');
+    refused(fn()=>$review('import',['sourceHash'=>'invalide']+$input),'fichier modifié refusé');
+    ok($db->read(generation($base),$tenant)===$before,'aperçu et refus sans écriture');
+    $saved=$review('import',$input);
+    $again=$review('import',$input);
+    ok($again===$review('info') && !isset($again['newVersion']) && $again['rows']===[2=>$line,4=>$line],'lignes, zéros et répétitions intacts en SQL, import idempotent');
+    refused(fn()=>$review('preview',['file'=>base64_encode('différent')]+$input),'aucun remplacement du relevé');
+    $change=['revision'=>1,'line'=>2,'checked'=>true,'note'=>'privé']+$input;
+    $checked=$review('check',$change);
+    refused(fn()=>$review('check',$change),'aucune note écrasée en cas de conflit');
+    ok($review('info')['checks'][2]['note']==='privé' && $checked['rowsHash']===$preview['rowsHash'],'validation sans altérer les valeurs');
+    foreach (['products','jobs','messages','customers'] as $key) ok($before[$key]===$db->read(generation($base),$tenant)[$key],$key.' intacts après validation');
+    foreach ([true,false] as $admin) ok(!isset(run($path,'read',[],$admin,$t,['company'=>$tenant])['data']['stockReview']),'relevé exclu des réponses habituelles');
     $new=createCompany($base,'Nouvelle entreprise',$t);
     ok(!is_file(companyPath($base,$new).'/data.json') && LX\existsCompany(companyPath($base,$new)),'nouvel espace directement en SQL');
     ok(scheduledRuns($base)===3 && scheduledRuns($base)===3,'exécution planifiée sur trois espaces');
@@ -51,6 +84,7 @@ try {
     $pdo->exec("DELETE FROM test_lx_records WHERE tenant='main' AND bucket='jobs' AND item='1115'");
     refused(fn()=>run($base,'read',[],true,$t),'aucun repli sur des fichiers obsolètes en cas de perte SQL');
     $snapshot=readBackup($base,$report['file']);
+    ok($snapshot['states'][$tenant]['stockReview']['rows']===$saved['rows'],'relevé inclus dans la sauvegarde chiffrée');
     $recovered=$db->import($snapshot['states'],false);
     ok($current!==$recovered && $db->read($recovered,'main')['jobs'][1115]===$main['jobs'][1115],'reconstruction complète dans une nouvelle génération');
 } finally {

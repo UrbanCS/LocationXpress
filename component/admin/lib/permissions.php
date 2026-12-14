@@ -13,7 +13,7 @@ const ACTION_RIGHTS=[
 ];
 function authorizeAction(string $op,array $ctx):void {
     if (in_array($op,['read','availability'],true)) return;
-    if (str_starts_with($op,'square.') || str_starts_with($op,'channels.') || $op==='_oauth') {
+    if (str_starts_with($op,'square.') || str_starts_with($op,'channels.') || str_starts_with($op,'review.') || $op==='_oauth') {
         check(!empty($ctx['manager']),'Réglages réservés au responsable.');return;
     }
     check(isset(ACTION_RIGHTS[$op]) && in_array(ACTION_RIGHTS[$op],$ctx['rights'],true),

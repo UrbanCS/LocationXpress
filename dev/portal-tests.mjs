@@ -135,6 +135,11 @@ try{
  ok(employee.company===company.company && employee.employee && invited.people.length===1,'employé exclusivement rattaché à sa société');
  await start(worker,{login:employee.login,code:invited.code});
  const w=(await worker.api(home,'read')).data;
+ const scoped=await a.api(admin,'review.info',{target:company.login});
+ ok(scoped.result?.tenant===company.company && (await owner.api(home,'review.info')).result?.tenant===company.company,'relevé privé du bon espace depuis Joomla et le portail');
+ ok((await a.api(admin,'review.info')).status===422 && (await a.api(admin,'review.info',{target:employee.login})).status===422,'aucun relevé partagé ou ciblé via un employé');
+ ok((await worker.api(home,'review.info')).status===422 && (await other.api(home,'review.info',{target:company.login})).status===422,'pas de relevé par les employés ou une autre entreprise');
+ ok((await a.api(demo,'review.info')).status===422 && (await a.api(front,'review.info',{target:company.login})).status===422,'aucun accès au relevé en démo ni depuis le catalogue');
  ok(w.rights.join()==='inventory' && !w.payments && !w.jobs[1115].token && !w.events,'droits restreints sans lien client ni journal');
  ok((await worker.api(home,'team.list')).status===422 && (await worker.api(home,'backup.info')).status===422 && (await owner.api(home,'backup.info')).status===422,'maintenance et gestion du personnel protégées');
  ok((await worker.api(home,'settings',{version:w.version,...w.config})).status===422 && (await worker.api(home,'payment',{version:w.version,id:1115,method:'Comptant',value:5})).status===422,'restrictions appliquées au serveur');

@@ -1,7 +1,7 @@
 <?php
 namespace LX;
 require_once __DIR__.'/access.php';
-const LX_VERSION='1.5.0';
+const LX_VERSION='1.6.1';
 
 function inviteCookie(string $value,bool $local=false):void {
     setcookie($local?'LXActivation':'__Host-LXActivation',$value,['path'=>'/','httponly'=>true,'samesite'=>'Lax',
@@ -87,14 +87,14 @@ function serve(string $dir,string $root,bool $admin,string $csrf,string $user,bo
                     error_log('LocationXpress maintenance '.get_class($e).' '.basename($e->getFile()).' '.$e->getLine());
                     throw new \DomainException('Maintenance interrompue. Vérifiez l’accès au stockage, les extensions PHP et le journal du serveur.');
                 }
-            } elseif (str_starts_with($a,'channels.')) {
-                check($squareManager,'Accès aux avis refusé.');
+            } elseif (str_starts_with($a,'channels.') || str_starts_with($a,'review.')) {
+                check($squareManager,'Accès réservé au responsable.');
                 $target=field($in,'target',40);
                 if ($target!=='') {
                     check($joomlaManager,'Sélection réservée à Joomla.');
-                    $ctx['company']=accessRegistry($dir,function (&$db) use($target) {
+                    $ctx['company']=accessRegistry($dir,function (&$db) use($target,$a) {
                         $person=$db['people'][$target]??null;
-                        check(!empty($person['company']),'Entreprise inconnue.');
+                        check(!empty($person['company']) && (!str_starts_with($a,'review.') || empty($person['employee'])),'Entreprise inconnue.');
                         return [$person['company']];
                     })[0];
                     $storage=companyPath($dir,$ctx['company']);
@@ -137,6 +137,7 @@ function serve(string $dir,string $root,bool $admin,string $csrf,string $user,bo
 <title><?=$title?> · LocationXpress</title>
 <link rel="stylesheet" href="<?=$assets?>style.css?v=<?=$version?>">
 <script defer src="<?=$assets?>operations.js?v=<?=$version?>"></script>
+<script defer src="<?=$assets?>review.js?v=<?=$version?>"></script>
 <script defer src="<?=$assets?>app.js?v=<?=$version?>"></script></head>
 <body data-company="<?=$company?>" data-area="<?=$area?>" data-root="<?=htmlspecialchars($root,ENT_QUOTES)?>" data-admin="<?=$admin?'1':'0'?>" data-token="<?=htmlspecialchars($csrf,ENT_QUOTES)?>" data-user="<?=htmlspecialchars($user,ENT_QUOTES)?>">
 <div id="app"><p class="loading">Chargement de LocationXpress…</p></div>

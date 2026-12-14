@@ -228,7 +228,7 @@ function present(array $s,bool $admin,array $in,array $settings):array {
         }
         unset($item);
         $out['deliveryModes']=['email'=>deliveryMode($settings,'email'),'sms'=>deliveryMode($settings,'sms')];
-        unset($s['limits']);
+        unset($s['limits'],$s['stockReview']);
         return $out+$s+['types'=>TYPES,'labels'=>LABEL,'mail'=>!empty($settings['test_email']),'sms'=>!empty($settings['test_sms'])];
     }
     if (!empty($in['token'])) {
