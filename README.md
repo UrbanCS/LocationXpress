@@ -10,7 +10,7 @@ Composant Joomla 6 pour une démonstration de gestion de location d’outils. Ch
 
 ## Accès
 
-[Espace du personnel](https://locationxpress.ca/gestion/) · [Démonstration sans compte](https://locationxpress.ca/gestion/demo/) · [Administration des accès](https://locationxpress.ca/administrator/index.php?option=com_locationxpress#acces)
+[Espace du personnel](https://locationxpress.ca/gestion/) · [Démonstration sur invitation](https://locationxpress.ca/gestion/demo/) · [Administration des accès](https://locationxpress.ca/administrator/index.php?option=com_locationxpress#acces)
 
 Le personnel se connecte à `/gestion/` avec son identifiant et son mot de passe LocationXpress. Par défaut, il gère les dossiers du site principal, les paiements des contrats, les tarifs et l’inventaire. Les super utilisateurs Joomla administrent les accès et la connexion Square du site principal. La vue de gestion dans Joomla reste accessible avec le droit `core.manage` sur le composant.
 
@@ -22,7 +22,7 @@ Pour inscrire un responsable, ouvrir **Composants → LocationXpress → Paramè
 
 En cas d’oubli ou de changement d’appareil avant l’activation, choisir **Nouveau code** sur la fiche de l’accès. Le mot de passe existant fonctionne jusqu’au remplacement. **Désactiver** invalide le mot de passe, le code et les sessions dès la prochaine requête. Le menu du profil permet au personnel de changer son mot de passe ou de se déconnecter. Les sessions expirent après 30 minutes d’inactivité et au plus tard après 12 heures.
 
-Le menu public **DEMONSTRATION** ouvre `/gestion/demo/` sans identification. Chaque session dispose d’un jeu fictif distinct, de son [catalogue de test](https://locationxpress.ca/gestion/demo/?catalogue) et de ses propres vues client dans le même navigateur. Les paiements et les envois y restent simulés, même si le comptoir est connecté à des services réels. Les imports y sont limités aux CSV de test de 100 Ko et à 250 produits. La démo repart à zéro après deux heures d’inactivité, via **Mon espace → Réinitialiser la démo** ou à la sortie par **Quitter**.
+Le menu **DEMONSTRATION** ouvre `/gestion/demo/`. Le visiteur entre un [code temporaire géré par Joomla](EXPLOITATION.md#code-de-la-démo), sans créer de compte. Chaque session dispose d’un jeu fictif distinct, de son [catalogue de test](https://locationxpress.ca/gestion/demo/?catalogue) et de ses propres vues client dans le même navigateur. Les paiements et les envois y restent simulés, même si le comptoir est connecté à des services réels. Les imports y sont limités aux CSV de test de 100 Ko et à 250 produits. La démo repart à zéro après deux heures d’inactivité, via **Mon espace → Réinitialiser la démo** ou à la sortie par **Quitter**.
 
 Le catalogue utilise `/index.php?option=com_locationxpress`. Le lien de menu **Inventaire** peut pointer vers cette URL. Les visiteurs choisissent un ou plusieurs produits et font une demande. Le formulaire crée une nouvelle fiche à vérifier. Il ne fusionne pas automatiquement deux dossiers sur la seule base du courriel.
 
@@ -32,7 +32,7 @@ Un lien individuel permet de consulter un document, de choisir un retour ou de t
 
 1. Prévoir PHP 8.3 ou supérieur, mbstring, SimpleXML, ZipArchive, GD, PDO MySQL, OpenSSL et zlib. L’accès à cURL est nécessaire aux services de test externes.
 2. Exécuter `php dev/tests.php`, `php dev/square-tests.php`, `php dev/square-tests.php --company`, `node dev/portal-tests.mjs`, `php dev/channel-tests.php`, `php dev/storage-tests.php` (PDO SQLite), `php dev/finance-tests.php`, `node --check component/media/operations.js`, `node --check component/media/app.js` et `php dev/package.php` à la racine du dépôt.
-3. Installer `dist/com_locationxpress.zip` dans **Système → Installation → Extensions**. Pour un transfert DirectAdmin, extraire l’archive `dist/lx-install-150.zip` au-dessus de la racine du site. Choisir **Installer depuis un dossier** et fournir le chemin absolu du dossier extrait.
+3. Installer `dist/com_locationxpress.zip` dans **Système → Installation → Extensions**. Pour un transfert DirectAdmin, extraire l’archive `dist/lx-install-171.zip` au-dessus de la racine du site. Choisir **Installer depuis un dossier** et fournir le chemin absolu du dossier extrait.
 4. Extraire `dist/lx-gestion-120.zip` à la racine HTTPS du site (`public_html` sur LocationXpress) pour créer `gestion/index.php` et `gestion/demo/index.php`. Ces deux points d’entrée sont inchangés depuis 1.2.0. Ne pas écraser un dossier existant. Le domaine canonique du portail est `locationxpress.ca`. Adapter le domaine dans `portal.php` pour une autre installation.
 5. Vérifier que le dossier parent de la racine Joomla est privé et accessible en écriture par PHP. Le composant y crée `lx-data`. Les données fictives sont créées au premier accès et conservées pendant les mises à jour. Ne jamais publier ce dossier. Pour plusieurs installations, isoler chacune dans son propre répertoire parent.
 6. Planifier toutes les cinq minutes `php /chemin/vers/joomla/administrator/components/com_locationxpress/cron.php`. Le script fonctionne en ligne de commande uniquement. La ligne datée « LocationXpress OK » confirme le passage. Le nombre entre parenthèses indique combien d’espaces ont été traités, site principal compris. Le tableau de bord rattrape aussi les échéances à l’ouverture.

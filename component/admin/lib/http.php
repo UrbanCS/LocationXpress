@@ -1,7 +1,7 @@
 <?php
 namespace LX;
 require_once __DIR__.'/access.php';
-const LX_VERSION='1.7.0';
+const LX_VERSION='1.7.1';
 
 function inviteCookie(string $value,bool $local=false):void {
     setcookie($local?'LXActivation':'__Host-LXActivation',$value,['path'=>'/','httponly'=>true,'samesite'=>'Lax',
@@ -76,7 +76,10 @@ function serve(string $dir,string $root,bool $admin,string $csrf,string $user,bo
             check(is_array($in),'Requête invalide.');
             $a=field($in,'action',30,true);
             check($a!=='tick' && !str_starts_with($a,'_'),'Action privée.');
-            if ($area==='demo') {
+            if (str_starts_with($a,'demoAccess.')) {
+                check($joomlaManager,'Gestion de la démo réservée à Joomla.');
+                $payload=['result'=>demoManage($dir,substr($a,11),$in,time())];
+            } elseif ($area==='demo') {
                 require_once __DIR__.'/demo.php';
                 $payload=runDemo($_SESSION,$a,$in,$admin,time());
                 if (isset($payload['data']) && is_file($dir.'/demo-letterhead.json')) {

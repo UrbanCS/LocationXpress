@@ -18,6 +18,71 @@ function accessRegistry(string $dir,callable $work):array {
     } finally {flock($lock,LOCK_UN);fclose($lock);fclose($guard);}
 }
 
+// One shared demo invitation. Only its verifier and a revocable session
+// revision are persisted. It never creates a staff identity or an invitation.
+function demoManage(string $dir,string $op,array $in,int $now):array {
+    check(in_array($op,['info','issue','revoke'],true),'Action de démonstration inconnue.');
+    $hash=null;
+    $days=0;
+    if ($op==='issue') {
+        $days=$in['days']??0;
+        check(in_array($days,[1,7,30],true),'Durée invalide.');
+        $alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        $raw='';
+        for ($i=0;$i<12;++$i) $raw.=$alphabet[random_int(0,31)];
+        $hash=password_hash($raw,PASSWORD_BCRYPT,['cost'=>12]);
+        $code=implode('-',str_split($raw,4));
+    }
+    $result=accessRegistry($dir,function (&$db) use($op,$in,$now,$hash,$days) {
+        $current=$db['demoAccess']??['revision'=>'','until'=>0];
+        if ($op!=='info') {
+            check($current['revision']===($in['revision']??null),'Le code a changé. Rouvrez les réglages de la démo.');
+            $current=['revision'=>token(),'until'=>0];
+            if ($op==='issue') {
+                $current['until']=$now+86400*$days;
+                $current['hash']=$hash;
+            }
+            $db['demoAccess']=$current;
+            unset($db['demoLimits']);
+        }
+        return ['revision'=>$current['revision'],'until'=>$current['until'],'active'=>$current['until']>$now && isset($current['hash'])];
+    });
+    if ($op==='issue') $result['code']=$code;
+    return $result;
+}
+
+function demoAuthorized(string $dir,array $session,int $now):bool {
+    if (empty($session['demoRevision']) || ($session['seen']??0)+7200<=$now) return false;
+    return accessRegistry($dir,function (&$db) use($session,$now) {
+        $grant=$db['demoAccess']??[];
+        return [isset($grant['hash']) && $grant['until']>$now && hash_equals($grant['revision'],$session['demoRevision'])];
+    })[0];
+}
+
+function demoUnlock(string $dir,array $in,int $now,string $ip):array {
+    $error='Code incorrect ou expiré. Demandez un code valide à la personne qui vous a invité.';
+    $key=hash('sha256',$ip);
+    $grant=accessRegistry($dir,function (&$db) use($now,$key,$error) {
+        check(($db['demoAccess']['until']??0)>$now,$error);
+        $limits=array_filter($db['demoLimits']??[],fn($v)=>$v['until']>$now);
+        check(($limits[$key]['count']??0)<8,'Trop de tentatives. Réessayez dans 15 minutes.');
+        $limits[$key]??=['until'=>$now+900,'count'=>0];
+        ++$limits[$key]['count'];
+        $db['demoLimits']=$limits;
+        return $db['demoAccess'];
+    });
+    $code=$in['code']??'';
+    check(is_string($code) && strlen($code)<=64,$error);
+    $code=strtoupper(str_replace(['-',' '],'',trim($code)));
+    check(preg_match('/^[A-HJ-NP-Z2-9]{12}$/D',$code) && password_verify($code,$grant['hash']),$error);
+    // Do the costly verification outside the registry lock, then check for rotation.
+    return accessRegistry($dir,function (&$db) use($grant,$key,$now,$error) {
+        check(($db['demoAccess']['revision']??null)===$grant['revision'] && $grant['until']>$now,$error);
+        unset($db['demoLimits'][$key]);
+        return ['demoRevision'=>$grant['revision'],'seen'=>$now,'csrf'=>token()];
+    });
+}
+
 function staffId(array $in):string {
     $id=strtolower(field($in,'login',40,true));
     check(preg_match('/^[a-z][a-z0-9._-]{2,39}$/D',$id),'Utilisez 3 à 40 caractères. Commencez par une lettre, sans accents ni espaces.');

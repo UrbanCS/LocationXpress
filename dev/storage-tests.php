@@ -33,6 +33,15 @@ try {
     $sql=run($path,'read',[],true,$t,['company'=>$tenant])['data'];
     ok($sql===$original && run($base,'read',[],true,$t)['data']===$main,'données, numéros et liens intacts dans les deux espaces');
     ok(staffAdmin($base,'list',[],true,$t)['people'][0]===$person,'accès et invitation conservés');
+    $grant=LX\demoManage($base,'issue',['revision'=>'','days'=>1],$t);
+    $demoSession=LX\demoUnlock($base,$grant,$t,'127.0.0.1');
+    ok(LX\demoAuthorized($base,$demoSession,$t+7199) && !LX\demoAuthorized($base,$demoSession,$t+7200),'expiration de la session de démo après deux heures d’inactivité');
+    $demoSession['seen']=$t+86399;
+    ok(LX\demoAuthorized($base,$demoSession,$t+86399) && !LX\demoAuthorized($base,$demoSession,$t+86400),'expiration du code même en pleine session');
+    refused(fn()=>LX\demoUnlock($base,$grant,$t+86400,'127.0.0.1'),'code de la démo inutilisable à échéance');
+    ok(!LX\demoAuthorized($base,['demo'=>['products'=>[]],'seen'=>$t],$t),'anciennes sessions publiques refusées');
+    LX\demoManage($base,'revoke',$grant,$t+1);
+    ok(!LX\demoAuthorized($base,$demoSession,$t+2),'révocation de la démo persistée en SQL');
     $renewed=staffAdmin($base,'renewInvite',$person,true,$t+36000);
     $pending=$renewed['people'][0];
     ok($pending['until']===$t+36000+86400 && !$pending['active'] && !isset($renewed['code']) &&

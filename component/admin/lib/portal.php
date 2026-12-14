@@ -24,7 +24,9 @@ function portal(string $dir,bool $demo,bool $local=false):void {
     $post=$_SERVER['REQUEST_METHOD']==='POST';
     $task=$_POST['portalAction']??'';
     $member=$demo?[]:staffSession($dir,$_SESSION,$now);
-    if (($demo && ($_SESSION['seen']??$now)+7200<=$now) || (!$demo && !$member && isset($_SESSION['login']))) {
+    $allowed=$demo && demoAuthorized($dir,$_SESSION,$now);
+    if (($demo && !$allowed && (isset($_SESSION['demoRevision']) || isset($_SESSION['demo']))) ||
+        (!$demo && !$member && isset($_SESSION['login']))) {
         $_SESSION=[];
         session_regenerate_id(true);
     }
@@ -34,17 +36,47 @@ function portal(string $dir,bool $demo,bool $local=false):void {
         if (!is_string($_POST['csrf']??null) || !hash_equals($csrf,$_POST['csrf'])) {
             http_response_code(403);echo 'Session expirée. <a href="./">Recommencer</a>';return;
         }
-        if ($task==='logout' || ($demo && $task==='reset')) {
+        if ($allowed && $task==='reset') {
+            unset($_SESSION['demo']);
+            header('Location: /gestion/demo/',true,303);
+            return;
+        }
+        if ($task==='logout') {
             $_SESSION=[];
             session_destroy();
             setcookie(session_name(),'',1,'/','',!$local,true);
-            $next=$demo?($task==='reset'?'/gestion/demo/':'/'):'/gestion/';
+            $next=$demo?'/':'/gestion/';
             header('Location: '.$next,true,303);
             return;
         }
     }
     if ($demo) {
-        serve($dir,'/',!isset($_GET['catalogue']),$csrf,'Démo',false,'','demo');
+        $catalogue=isset($_GET['catalogue']);
+        if ($allowed) {
+            serve($dir,'/',!$catalogue,$csrf,'Démo',false,'','demo');
+            return;
+        }
+        if ($post && $task==='') {
+            http_response_code(401);
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['error'=>'Code d’accès à la démo requis.']);
+            return;
+        }
+        $error='';
+        if ($post) {
+            try {
+                check($task==='unlock','Actualisez la page et entrez votre code.');
+                $grant=demoUnlock($dir,$_POST,$now,$_SERVER['REMOTE_ADDR']);
+                if (!session_regenerate_id(true)) throw new \RuntimeException('Session indisponible.');
+                $_SESSION=$grant;
+                header('Location: /gestion/demo/'.($catalogue?'?catalogue':''),true,303);
+                return;
+            } catch (\DomainException $e) {
+                $error=$e->getMessage();
+                http_response_code(422);
+            }
+        }
+        loginView($csrf,'',false,false,$error,true);
         return;
     }
     if ($member) {
@@ -87,9 +119,9 @@ function portal(string $dir,bool $demo,bool $local=false):void {
     loginView($csrf,$login,$activate,$personal,$error);
 }
 
-function loginView(string $csrf,string $login,bool $activate,bool $personal,string $error):void {
+function loginView(string $csrf,string $login,bool $activate,bool $personal,string $error,bool $demo=false):void {
     header('Content-Type: text/html; charset=utf-8');
-    $title=$activate?'Activer mon accès':'Espace de gestion';
+    $title=$demo?'Démonstration privée':($activate?'Activer mon accès':'Espace de gestion');
     $svg='/media/com_locationxpress/icons.svg#';
     ?>
 <!doctype html>
@@ -103,10 +135,15 @@ function loginView(string $csrf,string $login,bool $activate,bool $personal,stri
 <div>LOCATION<br><strong>XPRESS</strong></div></div>
 <section class="card">
 <h1><?=$title?></h1>
-<p><?=$activate?'Choisissez votre mot de passe LocationXpress.':'Connectez-vous pour gérer vos locations.'?></p>
+<p><?=$demo?'Entrez le code reçu avec votre invitation. Aucun compte à créer.':($activate?'Choisissez votre mot de passe LocationXpress.':'Connectez-vous pour gérer vos locations.')?></p>
 <?php if ($error!==''): ?><div role="alert" class="error"><?=htmlspecialchars($error,ENT_QUOTES)?></div><?php endif ?>
 <form method="post">
 <input type="hidden" name="csrf" value="<?=$csrf?>">
+<?php if ($demo): ?>
+<input type="hidden" name="portalAction" value="unlock">
+<label>Code d’accès<input type="password" name="code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" required maxlength="64" placeholder="XXXX-XXXX-XXXX"></label>
+<button class="btn primary" type="submit">Ouvrir la démo <svg width="18" height="18" aria-hidden="true"><use href="<?=$svg?>arrow-right"/></svg></button>
+<?php else: ?>
 <input type="hidden" name="portalAction" value="<?=$activate?'activate':'login'?>">
 <label>Identifiant<input name="login" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="40" value="<?=htmlspecialchars($login,ENT_QUOTES)?>" <?=$personal?'readonly':''?>></label>
 <?php if ($activate && !$personal): ?><label>Code d’activation<input name="code" autocomplete="one-time-code" required maxlength="64"></label><?php endif ?>
@@ -116,15 +153,22 @@ function loginView(string $csrf,string $login,bool $activate,bool $personal,stri
 <p class="hint">Au moins 12 caractères, jusqu’à 72 octets.</p>
 <?php endif ?>
 <button class="btn primary" type="submit"><?=$activate?'Activer et ouvrir le tableau de bord':'Se connecter'?> <svg width="18" height="18" aria-hidden="true"><use href="<?=$svg?>arrow-right"/></svg></button>
+<?php endif ?>
 </form>
-<?php if ($activate): ?>
+<?php if ($demo): ?>
+<a class="loginlink" href="/index.php?option=com_locationxpress">Consulter le catalogue public</a>
+<?php elseif ($activate): ?>
 <a class="loginlink" href="?connexion">J’ai déjà un accès</a>
 <?php else: ?>
 <a class="loginlink" href="?activation">J’ai un code d’activation</a>
 <details><summary>Mot de passe oublié ?</summary><p>Demandez un nouveau code au responsable de votre équipe, puis choisissez « J’ai un code d’activation ».</p></details>
 <?php endif ?>
 </section>
-<a class="trydemo" href="/gestion/demo/"><svg width="19" height="19" aria-hidden="true"><use href="<?=$svg?>eye"/></svg> Essayer la démo sans compte</a>
+<?php if ($demo): ?>
+<a class="trydemo" href="/gestion/">Accès du personnel</a>
+<?php else: ?>
+<a class="trydemo" href="/gestion/demo/"><svg width="19" height="19" aria-hidden="true"><use href="<?=$svg?>eye"/></svg> Accéder à la démo avec un code</a>
+<?php endif ?>
 </main>
 </body></html>
 <?php

@@ -1,6 +1,6 @@
 # Présenter LocationXpress en cinq minutes
 
-Ouvrir [la démo sans compte](https://locationxpress.ca/gestion/demo/) puis choisir **Catalogue public** dans le menu latéral. Le [catalogue de test](https://locationxpress.ca/gestion/demo/?catalogue) s’ouvre dans le même navigateur. Les demandes restent dans cette session de démonstration. Utiliser des coordonnées fictives.
+Ouvrir [la démo privée](https://locationxpress.ca/gestion/demo/), entrer le code reçu en privé, puis choisir **Catalogue public** dans le menu latéral. Le [catalogue de test](https://locationxpress.ca/gestion/demo/?catalogue) s’ouvre dans le même navigateur. Les demandes restent dans cette session de démonstration. Utiliser des coordonnées fictives.
 
 ## 1. Commencer au comptoir
 

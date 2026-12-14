@@ -62,6 +62,7 @@ try{
  const data=(await a.api(home,'read')).data;
  ok(data.jobs && !data.payments && !JSON.stringify(data).includes(secret),'gestion sans clés ni secrets');
  ok((await a.api(home,'access.list')).status===422,'accès du personnel non administrable par un employé');
+ ok((await a.api(home,'demoAccess.issue',{revision:'',days:7})).status===422,'un compte du comptoir ne peut pas ouvrir la démo');
  ok((await a.api(home,'square.setup',{version:data.version})).status===422,'paramétrage Square réservé');
  ok(!readFileSync(join(folder,'access.json'),'utf8').includes(secret),'aucun mot de passe en clair');
  ok((await b.form(home,'login',{...identity,password:'erreur'})).status===422,'mot de passe erroné refusé');
@@ -85,7 +86,26 @@ try{
  await c.req(home);
  for(let i=0;i<8;i++) await c.form(home,'login',{login:'essais',password:'incorrect'});
  ok((await c.form(home,'login',{login:'essais',password:'incorrect'})).text.includes('Trop de tentatives'),'limitation des essais répétés');
+ const locked=await a.req(demo);
+ ok(locked.text.includes('Démonstration privée')&&!locked.text.includes('data-area=')&&
+   (await b.req(catalog)).text.includes('name="code"'),'accès direct et catalogue de démo verrouillés par défaut');
+ ok((await a.api(demo,'read')).status===401 && (await b.api(catalog,'read')).status===401,'les données exigent une session de démo autorisée');
+ ok((await a.form(demo,'unlock',{code:'NON'})).status===422,'aucune entrée sans invitation active');
+ ok((await a.api(front,'demoAccess.info')).status===422 && (await a.api(front,'read')).data.products,'catalogue réel toujours public, réglages privés');
+ const firstGate=(await a.api(admin,'demoAccess.info')).result;
+ ok(!firstGate.active && (await a.api(admin,'demoAccess.issue',{days:0,revision:firstGate.revision})).status===422,'durée obligatoire et bornée');
+ const issued=(await a.api(admin,'demoAccess.issue',{days:7,revision:firstGate.revision})).result;
+ const credentials={code:issued.code};
+ const state=(await a.api(admin,'demoAccess.info')).result;
+ ok(state.active && !state.code && !state.hash && !readFileSync(join(folder,'access.json'),'utf8').includes(issued.code.replaceAll('-','')),'code éphémère affiché une seule fois et stocké sous forme de hachage');
+ ok((await a.form(demo,'unlock',{...credentials,csrf:'incorrect'})).status===403,'protection CSRF du code de démonstration');
+ const bad=await a.form(demo,'unlock',{code:'MOTDEPASSE'});
+ ok(bad.status===422 && !bad.text.includes('MOTDEPASSE') && (await a.api(demo,'read')).status===401,'refus du code incorrect sans le réafficher');
+ const beforeDemo=a.cookies.get('LXDemo');
+ ok((await a.form(demo,'unlock',credentials)).location===demo && beforeDemo!==a.cookies.get('LXDemo'),'code accepté et identifiant de session renouvelé');
+ ok((await b.form(catalog,'unlock',{code:issued.code.toLowerCase().replaceAll('-',' ')})).location===catalog,'saisie simplifiée et retour au catalogue de test');
  await a.req(demo);await b.req(demo);
+ ok((await a.api(demo,'demoAccess.info')).status===422 && (await a.api(demo,'demoAccess.issue',{days:1,revision:state.revision})).status===422,'gestion du code inaccessible dans la démo');
  const original=(await a.api(demo,'read')).data;
  ok(original.mode==='simulation' && !original.payments && original.deliveryModes.email==='simulation' && original.deliveryModes.sms==='simulation','aucun service externe en démo');
  const modified=await a.api(demo,'settings',{...original.config,company:'Essai privé',version:original.version});
@@ -104,6 +124,21 @@ try{
  ok((await a.api(demo,'square.connect')).status===422 && (await a.api(demo,'access.list')).status===422,'actions administratives indisponibles dans la démo');
  await a.form(demo,'reset');await a.req(demo);
  ok((await a.api(demo,'read')).data.config.company===original.config.company,'réinitialisation de la démo');
+ ok((await b.form(demo,'logout')).status===303 && (await b.api(demo,'read')).status===401,'quitter la démo invalide la session');
+ ok((await a.api(admin,'demoAccess.revoke',{revision:''})).status===422,'révocation périmée refusée');
+ const nextGate=(await a.api(admin,'demoAccess.issue',{days:1,revision:state.revision})).result;
+ ok((await a.api(demo,'read')).status===401 && (await a.api(catalog,'read')).status===401,'remplacement du code appliqué aux sessions déjà ouvertes');
+ await b.req(demo);
+ ok((await b.form(demo,'unlock',credentials)).status===422 && (await b.form(demo,'unlock',{code:nextGate.code})).status===303,'seul le nouveau code fonctionne');
+ await b.req(demo);
+ const stopped=(await a.api(admin,'demoAccess.revoke',{revision:nextGate.revision})).result;
+ ok(!stopped.active && (await b.api(demo,'read')).status===401 && (await b.req(catalog)).text.includes('Démonstration privée'),'révocation sans retour au mode public');
+ const finalGate=(await a.api(admin,'demoAccess.issue',{days:7,revision:stopped.revision})).result;
+ await a.req(demo);
+ await a.form(demo,'unlock',{code:finalGate.code});await a.req(demo);
+ await c.req(demo);
+ for(let i=0;i<8;i++) await c.form(demo,'unlock',{code:'invalide'});
+ ok((await c.form(demo,'unlock',{code:finalGate.code})).text.includes('Trop de tentatives') && (await a.api(demo,'read')).status===200,'limite d’essais sans effet sur une démo déjà autorisée');
  // Exercise a pending invitation before and after delegating Square.
  const owner=visitor(),other=visitor(),publicClient=visitor();
  const newBusiness=async login=>{

@@ -29,8 +29,8 @@ function toast(text){clearTimeout(timer);$('#toast').textContent=text;$('#toast'
 function error(e){let box=$('.error',modal);if(modal.open&&box){box.textContent=e.message;box.scrollIntoView({block:'nearest'})}else toast(e.message)}
 let expiry;
 function scheduleLock(){
- if(!staff)return;
- clearTimeout(expiry);expiry=setTimeout(()=>location.reload(),1801*1000)
+ if(!staff&&!demo)return;
+ clearTimeout(expiry);expiry=setTimeout(()=>location.reload(),(demo?7201:1801)*1000)
 }
 async function call(action,input={}){
  const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','X-LX-Token':csrf},body:JSON.stringify({version:data?.version,...input,...portal(),action})});
@@ -512,7 +512,29 @@ function staffPanel(){
  if(staff)return section('Mon équipe','users','<p>Ajoutez des employés à votre entreprise et choisissez leurs droits.</p>'+primary('Gérer mon équipe','accounts','','users'));
  if(area!=='joomla')return '';
  return section('Accès du personnel','users','<p>Chaque membre de l’équipe utilise son propre identifiant sur <a class="loginlink" href="'+root+'gestion/" target="_blank" rel="noopener">/gestion/</a>.</p>'+
- '<div class="actions">'+primary('Gérer les accès','accounts','','users')+'<a class="btn" target="_blank" rel="noopener" href="'+root+'gestion/demo/">Ouvrir la démo</a></div>')
+ '<div class="actions">'+primary('Gérer les accès','accounts','','users')+btn('Code de la démo','demoGate')+'<a class="btn" target="_blank" rel="noopener" href="'+root+'gestion/demo/">Ouvrir la démo</a></div>')
+}
+const demoExpiry=t=>new Date(t*1000).toLocaleString('fr-CA',{dateStyle:'long',timeStyle:'short',timeZone:tz})+' (Toronto)';
+async function demoGate(op='info',args={}){
+ if(busy)return;
+ busy=true;
+ try{
+   const {result:r}=await call('demoAccess.'+op,args);
+   if(r.code){
+     show('Code de la démo créé','<p>Copiez ce code maintenant. Il ne sera affiché qu’une fois. Partagez-le en privé avec vos invités.</p>'+
+       input('Code d’accès à la démo','demoCode',r.code,'text','readonly autocomplete="off" spellcheck="false"')+
+       summary([['Lien',location.origin+root+'gestion/demo/'],['Expiration',demoExpiry(r.until)]])+
+       '<div class="actions">'+primary('Terminé','close','','check')+'</div>');
+     modal.addEventListener('close',()=>{if(!modal.open&&$('input[name="demoCode"]',modal))modal.replaceChildren()},{once:true});
+     return
+   }
+   const status=r.active?'Code valide jusqu’au '+demoExpiry(r.until)+'.':'La démo est verrouillée. Aucun code actif.';
+   show('Code de la démo','<p>'+esc(status)+'</p><p>Le code ouvre la démo et son catalogue de test sans compte. Chaque visiteur travaille dans une session distincte.</p>'+
+     form('demoIssue',select('Durée du code','days',{1:'24 heures',7:'7 jours',30:'30 jours'},7)+
+       (r.active?'<p class="hint">Le nouveau code remplacera le précédent et fermera les sessions de démo à leur prochaine requête.</p>':''),
+       r.active?'Remplacer le code':'Créer le code',r.revision)+
+       (r.active?btn('Révoquer le code','demoRevoke',r.revision,'','danger'):''))
+ }finally{busy=false}
 }
 let peopleAccess=[];
 async function accounts(result){
@@ -533,7 +555,7 @@ async function accounts(result){
      scope+(assigned?'<small>Inventaire privé · '+esc(assigned.name)+' · Consultation et validation</small>':'')+(waiting?'<small>Code valide jusqu’au '+date(p.until,true)+'</small>':'')+'</div><div class="actions">'+(p.company&&!p.employee?btn('Inventaire privé','review',p.login,'package')+btn('Gérer les avis','channels',p.login,'messages-square'):'')+reviewButton+permission+renewButton+btn('Nouveau code','reinvite',p.login)+
      (p.active||waiting?btn('Désactiver','disable',p.login,'','danger'):'')+'</div></div>'
  }).join('');
- show(staff?'Mon équipe':'Accès du personnel','<div class="actions">'+primary('Inviter un employé','employee','','user')+(staff?'':btn('Créer un accès','invite','','users'))+'</div><p class="hint">'+
+ show(staff?'Mon équipe':'Accès du personnel','<div class="actions">'+primary('Inviter un employé','employee','','user')+(staff?'':btn('Créer un accès','invite','','users')+btn('Code de la démo','demoGate'))+'</div><p class="hint">'+
    (staff?'Ces invitations donnent accès aux dossiers de votre entreprise uniquement.':'Pour un employé, choisissez son entreprise et ses droits. Pour un nouveau responsable, créez un accès puis isolez son entreprise avant de transmettre le code.')+'</p>'+
    (list||empty('Aucun employé invité.'))+accessHistory(roster.history),true)
 }
@@ -575,6 +597,9 @@ async function handle(op,arg,el){
  case 'doResetDemo':postPortal('reset');break;
  case 'pw':show('Changer mon mot de passe',form('password',input('Mot de passe actuel','current','','password','required autocomplete="current-password"')+input('Nouveau mot de passe','password','','password','required minlength="12" maxlength="72" autocomplete="new-password"')+input('Confirmer le nouveau mot de passe','repeat','','password','required minlength="12" maxlength="72" autocomplete="new-password"')+'<p class="hint">Au moins 12 caractères, jusqu’à 72 octets. Les autres sessions seront fermées.</p>'));break;
  case 'accounts':await accounts();break;
+ case 'demoGate':await demoGate();break;
+ case 'demoRevoke':confirmBox('Révoquer le code','Les sessions seront bloquées à leur prochaine requête. La démo restera verrouillée jusqu’à la création d’un nouveau code.','confirmDemoRevoke',arg,'Révoquer');break;
+ case 'confirmDemoRevoke':await demoGate('revoke',{revision:arg});break;
  case 'maintenance':await maintenance(arg);break;
  case 'migrate':show('Activer MySQL',form('migrate','<p>Une copie privée de tous les espaces sera créée, restaurée et comparée avant la migration. Les anciens fichiers resteront intacts.</p>'+input('Saisir MYSQL','confirm','','text','required pattern="MYSQL" autocomplete="off"'),'Vérifier et migrer'));break;
  case 'audit':auditDialog();break;
@@ -700,6 +725,7 @@ document.addEventListener('submit',async e=>{
  e.preventDefault();const f=e.target, a=f.dataset.task,id=f.dataset.id;
  const obj=Object.fromEntries(new FormData(f));
  try{
+   if(a==='demoIssue'){await demoGate('issue',{days:Number(obj.days),revision:id});return}
    if(a==='migrate'){await maintenance('migrate',obj);return}
    if(a==='employee'){
      if(busy)return;busy=true;
@@ -797,7 +823,7 @@ async function init(){
   if(!admin&&data.job?.pending)await save('verify');
  }catch(e){app.innerHTML='<p class="loading">'+esc(e.message)+' <a href="'+endpoint+'">Recharger</a></p>'}
 }
-if(staff)window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+if(staff||demo)window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 window.addEventListener('hashchange',()=>{modal.close();init()});
 window.addEventListener('focus',()=>{if(admin&&!busy&&!modal.open&&data&&!query)call('read').then(r=>{if(!busy&&!modal.open&&!query){apply(r.data);draw()}}).catch(error)});
 init();
