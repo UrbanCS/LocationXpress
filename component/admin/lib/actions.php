@@ -1,0 +1,196 @@
+<?php
+namespace LX;
+require_once __DIR__.'/domain.php';
+require_once __DIR__.'/providers.php';
+
+function updateProduct(array &$s,array $p,int $id):int {
+    if (!$id) $id=nextId($s['products']);
+    else check(isset($s['products'][$id]),'Produit introuvable.');
+    foreach ($s['products'] as $k=>$old) check($k==$id || $old['sku']!==$p['sku'],'Code en double : '.$p['sku']);
+    check($p['stock']-$p['service']>=peak($s,$id,$s['now'],PHP_INT_MAX),
+        'Stock déjà engagé pour '.$p['name'].'. Vérifiez les réservations.');
+    $s['products'][$id]=$p+['id'=>$id];
+    return $id;
+}
+function paymentRequest(array &$s,array &$j,string $kind):array {
+    check(in_array($kind,['day','half','balance'],true),'Option inconnue.');
+    check(in_array($j['state'],['active','booked','sale','done'],true),'Document non payable.');
+    $until=$j['end']; $net=0;
+    if ($kind==='balance') $amount=$j['total']-paid($j);
+    else {
+        check($j['state']==='active' && $j['end']>$s['now'],'Contactez le comptoir pour modifier ce contrat.');
+        $until=$kind==='day'?after($j['end'],1):strtotime('+4 hours',$j['end']);
+        reserve($s,$j,$until);
+        foreach($j['lines'] as $l) $net+=$l[$kind]*$l['qty'];
+        $amount=gross($j,$j['net']+$net)-$j['total'];
+    }
+    check($amount>0,'Solde nul.');
+    return compact('kind','amount','net','until');
+}
+function settle(array &$s,array &$j,array $p,string $method,string $ref):void {
+    $j['pending']=null;
+    if ($p['kind']!=='balance') {
+        $j['end']=$p['until']; $j['response']=''; $j['reminders']=0;
+        $j['extensions'][]=$p+['at'=>$s['now']];
+        calculate($j);
+    }
+    $j['payments'][]=['at'=>$s['now'],'amount'=>$p['amount'],'method'=>$method,'ref'=>$ref,'kind'=>$p['kind']];
+    if ($j['sale'] && paid($j)===$j['total']) invoice($s,$j,$j['total']-billed($j),'Facture de vente');
+    notify($s,$j['id'],$p['kind']==='balance'?'Reçu de paiement':'Prolongation confirmée');
+}
+function action(array &$s,string $a,array $in,bool $admin,array $settings):array {
+    $id=(int)($in['id']??0); $now=$s['now'];
+    if ($a==='read' || $a==='tick') return [];
+    if (!$admin && $a==='inquiry') {
+        $key=hash('sha256',($_SERVER['REMOTE_ADDR']??'local').date('YmdH'));
+        $s['limits']=array_filter($s['limits'],fn($lim)=>$lim['time']>$now-3600);
+        $n=$s['limits'][$key]['n']??0;
+        check($n<12 && empty($in['website']) && !empty($in['consent']),'Impossible de transmettre cette demande. Vérifiez le formulaire ou réessayez plus tard.');
+        $s['limits'][$key]=['time'=>$now,'n'=>$n+1];
+        $pids=array_unique(array_map('intval',(array)($in['pids']??[])));
+        check($pids && count($pids)<=30,'Sélectionnez les produits.');
+        foreach ($pids as $pid) check(isset($s['products'][$pid]) && $s['products'][$pid]['stock']>0,'Produit inconnu.');
+        $c=customer($in,true);
+        // Never update or disclose an existing customer on an unverified public request.
+        $cid=nextId($s['customers']); $s['customers'][$cid]=$c+compact('cid')+['id'=>$cid,'lead'=>true];
+        $id=nextId($s['requests']); $pids=array_values($pids);
+        $s['requests'][$id]=compact('id','cid','pids')+['at'=>$now,'body'=>field($in,'body',600,true),
+          'watch'=>!empty($in['watch']),'ready'=>false,'handled'=>false,'source'=>field($in,'source',90)];
+        return ['notice'=>'Demande enregistrée.'];
+    }
+    if ($admin) {
+        switch($a) {
+            case 'product':
+                return ['id'=>updateProduct($s,product($in),$id)];
+            case 'import':
+                require_once __DIR__.'/import.php';
+                return importStock($s,$in);
+            case 'customer':
+                check(!$id || isset($s['customers'][$id]),'Fiche introuvable.');
+                $id=$id?:nextId($s['customers']);
+                $s['customers'][$id]=customer($in)+compact('id');
+                return compact('id');
+            case 'settings':
+                $s['config']=['percent'=>number($in['percent'],100),'tax'=>number($in['tax'],100),
+                    'company'=>field($in,'company',80,true),'address'=>field($in,'address',180)];
+                return [];
+            case 'create':
+                $id=addJob($s,$in);
+                $rid=(int)($in['rid']??0);
+                if ($rid && ($s['requests'][$rid]['cid']??0)===$s['jobs'][$id]['cid']) $s['requests'][$rid]['handled']=true;
+                return compact('id');
+            case 'handle':
+                check(isset($s['requests'][$id]),'Demande inconnue.');
+                $s['requests'][$id]['handled']=true;
+                return [];
+            case 'availability':
+                $from=stamp(field($in,'start')); $to=stamp(field($in,'end')); duration($from,$to);
+                $stock=[];
+                foreach ($s['products'] as $p) $stock[$p['id']]=available($s,$p['id'],$from,$to);
+                return compact('stock');
+        }
+    }
+    check(isset($s['jobs'][$id]) && ($admin || validLink($s['jobs'][$id],$in,$now)),'Accès au dossier refusé.');
+    $j=&$s['jobs'][$id]; $state=$j['state'];
+    if ($a==='confirm') {
+        check($state==='active','Cette location est terminée.');
+        $j['response']=!empty($in['pickup'])?'Ramassage demandé':'Retour confirmé';
+        return [];
+    }
+    if ($a==='verify' && $j['pending']) {
+        $p=$j['pending'];
+        $ref=checkSquare($settings,$p);
+        settle($s,$j,$p,'Square',$ref);
+        return [];
+    }
+    check(!$j['pending'],'Un paiement Square est en cours de vérification.');
+    if ($a==='checkout') {
+        check((int)($in['end']??0)===$j['end'],'Le contrat a changé. Actualisez la page.');
+        $p=paymentRequest($s,$j,field($in,'kind'));
+        check((int)$in['amount']===$p['amount'],'Montant modifié. Actualisez la page.');
+        if (squareReady($settings)) {
+            $j['pending']=$p+startSquare($settings,$j,$p);
+            return ['redirect'=>$j['pending']['url']];
+        }
+        check(!empty($in['simulate']),'Confirmez la simulation.');
+        settle($s,$j,$p,'Simulation','D-'.bin2hex(random_bytes(4)));
+        return [];
+    }
+    check($admin,'Accès réservé au personnel.');
+    switch ($a) {
+        case 'move':
+            $dest=field($in,'dest');
+            $choices=['quote'=>['order','booked','cancel'],'order'=>['booked','active','cancel'],'booked'=>['active','cancel'],'sale'=>['cancel']];
+            check(in_array($dest,$choices[$state]??[],true),'Changement de statut impossible.');
+            if ($dest==='cancel') {
+                check(!paid($j) && !billed($j),'Dossier déjà payé ou facturé.');
+                if ($j['sale']) foreach ($j['lines'] as $l) $s['products'][$l['pid']]['saleStock']+=$l['qty'];
+            }
+            if (in_array($dest,['booked','active'])) {
+                check($j['end']>$now,'Dates dépassées. Créez une nouvelle réservation.');
+                check($dest!=='active' || $j['start']<=$now+60,'Le départ est prévu plus tard.');
+                reserve($s,$j,$j['end']);
+            }
+            $j['state']=$dest;
+            notify($s,$id,$dest==='cancel'?'Annulation':'Confirmation · '.LABEL[$dest]);
+            break;
+        case 'send':
+            check($s['customers'][$j['cid']]['channel']!=='none','Aucun canal sur la fiche client.');
+            notify($s,$id,LABEL[$state].' L-'.$id);
+            break;
+        case 'invoice':
+            check(in_array($state,['sale','active','done','booked']),'Confirmez la réservation avant de facturer.');
+            check($j['total']>billed($j),'Déjà facturé.');
+            invoice($s,$j,$j['total']-billed($j),'Facture');
+            break;
+        case 'return':
+            check($state==='active','La location doit être en cours.');
+            $j['returned']=$now; $j['state']='done';
+            $j['hours']=(int)ceil(max(0,$now-$j['end'])/3600);
+            $j['late']=(int)round(array_sum(array_map(fn($l)=>$l['day']*$l['qty'],$j['lines']))*$j['percent']*$j['hours']/100);
+            calculate($j);
+            invoice($s,$j,$j['total']-billed($j),'Facture de retour');
+            break;
+        case 'payment':
+            $p=paymentRequest($s,$j,'balance');
+            $p['amount']=(int)round(number($in['value'],$p['amount']/100,0.01)*100);
+            $method=field($in,'method');
+            check(in_array($method,['Comptant','Virement','Terminal externe']),'Mode invalide.');
+            settle($s,$j,$p,$method,'R-'.bin2hex(random_bytes(4)));
+            break;
+        case 'dispatch':
+            $j['delivery']=field($in,'delivery',200);
+            $j['driver']=field($in,'driver',80);
+            break;
+        case 'rotate':
+            $j['token']=token(); break;
+        default: check(false,'Action inconnue.');
+    }
+    return compact('id');
+}
+function validLink(array $j,array $in,int $now):bool {
+    return $j['state']!=='cancel' && $now<after($j['end'],30) && hash_equals($j['token'],field($in,'token',64));
+}
+function present(array $s,bool $admin,array $in,array $settings):array {
+    $out=['now'=>$s['now'],'config'=>$s['config'],'square'=>squareReady($settings)?'Square Sandbox':'Simulation','version'=>$s['version']];
+    foreach ($s['products'] as $pid=>$p) {
+        $p['free']=available($s,$pid,$s['now'],$s['now']+1);
+        if ($admin) $s['products'][$pid]=$p;
+        elseif ($p['stock']>0) $out['products'][$pid]=array_intersect_key($p,array_flip(['name','id','cat','details','pic','free','sku']));
+    }
+    if ($admin) {
+        unset($s['limits']);
+        return $out+$s+['types'=>TYPES,'labels'=>LABEL,'mail'=>!empty($settings['test_email']),'sms'=>!empty($settings['test_sms'])];
+    }
+    if (!empty($in['token'])) {
+        $j=$s['jobs'][(int)($in['id']??0)]??null;
+        check($j && validLink($j,$in,$s['now']),'Ce lien est invalide ou expiré.');
+        foreach (['half','day','balance'] as $kind) {
+            try {$out['options'][]=paymentRequest($s,$j,$kind);} catch (\DomainException) {}
+        }
+        unset($j['note'],$j['driver'],$j['delivery'],$j['token'],$j['cid']);
+        $j['pending']=$j['pending']?['url'=>$j['pending']['url']]:null;
+        $out['job']=$j; $out['labels']=LABEL;
+    }
+    return $out;
+}

@@ -1,0 +1,426 @@
+'use strict';
+const $ = (s,r=document)=>r.querySelector(s), $$=(s,r=document)=>Array.from(r.querySelectorAll(s));
+const {root,admin:flag,token:csrf,user}=document.body.dataset, admin=flag==='1';
+const publicURL=root+'index.php?option=com_locationxpress', endpoint=admin?root+'administrator/index.php?option=com_locationxpress':publicURL;
+const media=root+'media/com_locationxpress/', app=$('#app'), modal=$('#dialog');
+const values=o=>Object.values(o||{}), esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fold=v=>String(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const icon=(name,size=19)=>`<svg aria-hidden="true" width="${size}" height="${size}"><use href="${media}icons.svg#${name}"/></svg>`;
+const money=n=>(n/100).toLocaleString('fr-CA',{style:'currency',currency:'CAD'});
+const tz='America/Toronto', day=t=>new Date(t*1000).toLocaleDateString('en-CA',{timeZone:tz}), time=t=>new Date(t*1000).toLocaleTimeString('fr-FR',{timeZone:tz,hour:'2-digit',minute:'2-digit'});
+const date=(t,clock=false)=>new Date(t*1000).toLocaleDateString('fr-CA',{timeZone:tz,day:'numeric',month:'short'})+(clock?' · '+time(t):'');
+const local=t=>day(t)+'T'+time(t);
+const btn=(label,op,arg='',ic='',cl='')=>`<button type="button" class="btn ${cl}" data-op="${op}" data-arg="${esc(arg)}">${ic?icon(ic,18):''}${esc(label)}</button>`;
+const ib=(label,op,ic,arg='')=>`<button type="button" title="${esc(label)}" aria-label="${esc(label)}" class="ib" data-op="${op}" data-arg="${esc(arg)}">${icon(ic,22)}</button>`;
+const pic=p=>p.pic<6?`<span role="img" aria-label="${esc(p.name)}" class="pic art${p.pic}"></span>`:`<span class="pic generic">${icon('package',34)}</span>`;
+const tag=(label,cl='')=>`<span class="tag ${cl}">${esc(label)}</span>`;
+const sum=(list,key)=>list.reduce((n,x)=>n+x[key],0),totalPaid=j=>sum(j.payments,'amount'),balance=j=>j.total-totalPaid(j);
+const nav={dashboard:['Tableau de bord','house'],rentals:['Locations','calendar-days'],clients:['Clients','users'],inventory:['Inventaire / Outils','hammer'],bookings:['Réservations','calendar-check'],orders:['Commandes et devis','clipboard-list'],service:['Entretien et service','wrench'],billing:['Facturation','file-text'],leads:['Demandes','inbox'],messages:['Communications','messages-square'],reports:['Rapports','chart-no-axes-column'],settings:['Paramètres','settings']};
+const logo=`<div class="logo">${icon('calendar-check',47)}<div>LOCATION<br><strong>XPRESS</strong></div></div>`;
+const colors=['#2382e5','#ff8a0d','#24c78e','#8764d5','#f84e4e','#acb4bd','#12a5b0'];
+let data,page='dashboard',products,jobs,customers,active,booked,requests,messages,query='',filter='',selection=new Set(),category='',busy=false,timer,returnView=null;
+const portal=()=>{const [key,id,token]=location.hash.slice(1).split('/');return !admin&&key==='dossier'?{id,token}:{}};
+const link=j=>location.origin+publicURL+'#dossier/'+j.id+'/'+j.token;
+const job=id=>data.jobs[id], customer=id=>data.customers[id], client=j=>customer(j.cid);
+function toast(text){clearTimeout(timer);$('#toast').textContent=text;$('#toast').classList.add('visible');timer=setTimeout(()=>$('#toast').classList.remove('visible'),4500)}
+function error(e){let box=$('.error',modal);if(modal.open&&box){box.textContent=e.message;box.scrollIntoView({block:'nearest'})}else toast(e.message)}
+async function call(action,input={}){
+ const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','X-LX-Token':csrf},body:JSON.stringify({version:data?.version,...input,...portal(),action})});
+ if(!response.headers.get('content-type')?.includes('application/json'))throw Error('Session expirée. Reconnectez-vous et actualisez la page.');
+ const payload=await response.json();if(payload.error)throw Error(payload.error);return payload
+}
+function apply(d){
+ data=d;products=values(data.products);jobs=values(data.jobs).reverse();customers=values(data.customers);
+ active=jobs.filter(j=>j.state==='active');booked=jobs.filter(j=>j.state==='booked').sort((a,b)=>a.start-b.start);
+ requests=values(data.requests).reverse();messages=values(data.messages).reverse();
+}
+async function save(action,input={},next=null,note='Enregistré'){
+ if(busy)return;busy=true;document.body.classList.add('busy');
+ try{
+   const r=await call(action,input);apply(r.data);
+   if(r.result.redirect){location.assign(r.result.redirect);return}
+   modal.close();render();
+   if(next)next(r.result);
+   toast(r.result.notice||note)
+ }catch(e){error(e)}finally{busy=false;document.body.classList.remove('busy')}
+}
+function show(title,body,wide=false){
+ modal.className=wide?'wide':'';
+ modal.innerHTML=`<div class="dialoghead"><h2>${esc(title)}</h2>${ib('Fermer','close','x')}</div><div class="dialogbody"><div role="alert" class="error"></div>${body}</div>`;
+ if(!modal.open)modal.showModal();modal.scrollTop=0
+}
+function screen(k,f=''){page=k;filter=f;query='';category='';document.body.classList.remove('menu');render();window.scrollTo(0,0)}
+function render(){
+ if(!admin){renderPublic();return}
+ const newRequests=requests.filter(r=>!r.handled).length;
+ app.innerHTML=`<div class="shade" data-op="menu"></div><aside>${logo}<nav>${Object.entries(nav).map(([k,[label,ic]])=>`<button data-op="page" data-arg="${k}" class="${k===page?'here':''}">${icon(ic)}${label}${k==='leads'&&newRequests?'<b>'+newRequests+'</b>':''}</button>`).join('')}</nav>
+ <div class="foot"><a href="${publicURL}" target="_blank" rel="noopener">${icon('external-link',17)} Catalogue public</a><small>ENVIRONNEMENT DÉMO</small></div></aside>
+ <div class="main"><header>${ib('Menu','menu','menu')}<h1>Système de location <span>d’outils</span></h1>
+ <label class="search">${icon('search')}<input id="search" placeholder="Rechercher un client, un outil, une location…" aria-label="Recherche globale" value="${esc(query)}"></label>
+ <div class="bell">${ib('Alertes','alerts','bell')}<b>${alerts().filter(x=>x[0]).length}</b></div>
+ <button class="account" data-op="profile"><i>${icon('user',20)}</i><strong>${esc(user||'Administrateur')}</strong>${icon('chevron-down',15)}</button></header>
+ <main id="content"></main></div>`;
+ draw()
+}
+const section=(title,ic,body,action='',cls='')=>`<section class="card ${cls}"><div class="sectiontitle"><h2>${icon(ic,21)}${esc(title)}</h2>${action}</div>${body}</section>`;
+const cells=(rows,fields,cls='')=>rows.length?`<div class="gridtable ${cls}"><div class="tr head">${fields.map(f=>'<div>'+f+'</div>').join('')}</div>${rows.join('')}</div>`:empty();
+const row=(op,id,arr)=>`<button class="tr" data-op="${op}" data-arg="${id}">${arr.map(x=>'<div>'+x+'</div>').join('')}</button>`;
+const empty=(s='Aucun résultat pour le moment.')=>`<p class="empty">${esc(s)}</p>`;
+const clientName=c=>`<span class="person"><i title="${esc(data.types[c.type])}" class="dot ${c.type}"></i>${esc(c.name)}</span>`;
+const late=j=>j.state==='active'&&j.end<data.now;
+const status=j=>late(j)?tag('En retard','red'):tag(j.state==='active'?'En cours':data.labels[j.state],({active:'green',booked:'blue',quote:'yellow',sale:'green'})[j.state]);
+const tool=j=>`<span class="tool">${pic(j.lines[0])}<span>${esc(j.lines[0].name)}${j.lines.length>1?' +'+(j.lines.length-1):''}</span></span>`;
+function listing(list,mini=false){
+ return cells(list.map(j=>row('job',j.id,['L-'+j.id,clientName(client(j)),tool(j),date(j.start,!mini),j.sale?'—':date(j.end,!mini),status(j)])),['Nº','Client','Outil / Équipement','Début','Retour prévu','Statut'],'contract '+(mini?'mini':''))
+}
+function cats(){
+ const groups={};
+ for(const p of products){const key='c'+p.cat;groups[key]??={name:p.cat,p,free:0,n:0};groups[key].free+=p.free}
+ for(const j of active)for(const l of j.lines){const g=groups['c'+data.products[l.pid].cat];g.n+=l.qty}
+ return values(groups)
+}
+function alerts(){return [
+ [active.filter(late).length,'retour(s) en retard','triangle-alert','rentals','late'],
+ [sum(products,'service'),'outil(s) en entretien','wrench','service',''],
+ [active.filter(j=>day(j.end)===day(data.now+86400)).length,'retour(s) prévus demain','calendar-days','rentals','tomorrow'],
+ [requests.filter(r=>!r.handled).length,'demande(s) à traiter','inbox','leads',''],
+ [active.filter(j=>j.reminders>=2&&!j.response).length,'contrat(s) sans réponse','bell','rentals','silent'],
+ [active.filter(j=>j.response==='Ramassage demandé').length,'ramassage(s) demandé(s)','truck','rentals','pickup']
+]}
+function alertList(all=false){
+ const rows=alerts().filter(x=>x[0]).map(([n,text,ic,p,f])=>`<button class="alertrow" data-op="filter" data-arg="${p}/${f}">${icon(ic)}<span><b>${n}</b> ${text.replaceAll('(s)',n>1?'s':'')}</span>${icon('arrow-right',16)}</button>`);
+ return rows.length?rows.slice(0,all?rows.length:3).join(''):empty('Aucune alerte.')
+}
+function ring(){
+ const groups=cats().filter(g=>g.n).sort((a,b)=>b.n-a.n), total=sum(groups,'n');let at=0;
+ const stops=groups.map((g,i)=>{const start=at;at+=g.n*100/total;return colors[i%colors.length]+' '+start+'% '+at+'%'}).join(',');
+ return `<div class="split"><div class="ring" style="background:${total?'conic-gradient('+stops+')':'#eee'}"><div><b>${total}</b>outils</div></div><div class="legend">${groups.map((g,i)=>`<div><i class="dot" style="background:${colors[i%colors.length]}"></i>${esc(g.name)}<b>${Math.round(100*g.n/total)} %</b></div>`).join('')}</div></div>`
+}
+function chart(){
+ const dots=Array.from({length:30},(_,i)=>{let t=data.now-(29-i)*86400;return {t,n:jobs.filter(j=>['active','done'].includes(j.state)&&day(j.start)===day(t)).length}});
+ const max=2*Math.ceil(Math.max(4,...dots.map(d=>d.n))/2);
+ return `<div class="graph"><div class="axis"><span>${max}</span><span>${max/2}</span><span>0</span></div><div class="bars">${dots.map(({t,n},i)=>`<div title="${date(t)} · ${n} départs" style="height:${100*n/max}%">${i%5===0?'<small>'+date(t)+'</small>':''}</div>`).join('')}</div></div>`
+}
+function dashboard(){
+ const stats=[['Locations en cours',active.length,'calendar-days','rentals'],['Réservations à venir',booked.length,'clock','bookings'],['Outils en entretien',sum(products,'service'),'wrench','service'],['Disponibles',sum(products,'free'),'layers','inventory']];
+ return `<div class="stats">${stats.map(([l,n,ic,k])=>`<button class="card metric" data-op="page" data-arg="${k}"><i>${icon(ic,32)}</i><span>${l}<b>${n}</b></span></button>`).join('')}</div>
+ <div class="pair top">${section('Locations actives','circle-play',listing(active.slice(0,4),true),btn('Voir toutes','page','rentals','arrow-right','text'))}
+ ${section('Actions rapides','zap',`<div class="quick">${btn('Nouvelle location','new','active','calendar-plus','primary')+btn('Nouvelle réservation','new','booked','calendar-check')+btn('Ajouter un outil','product','','wrench')+btn('Ajouter un client','customer','','user-plus')+btn('Créer une facture','chooseBill','','file-plus-2')}</div>`)}</div>
+ <div class="pair middle">${section('Inventaire – Disponibilité','layers',`<div class="tiles">${cats().slice(0,6).map(g=>`<button data-op="category" data-arg="${esc(g.name)}">${pic(g.p)}<b>${esc(g.name)}</b>${tag(g.free+' dispo'+(g.free>1?'s':''),g.free?'green':'red')}</button>`).join('')}</div>`,btn('Voir l’inventaire','page','inventory','arrow-right','text'))}
+ ${section('Répartition des locations','chart-no-axes-column',ring())}</div>
+ <div class="pair bottom">${section('Locations (30 derniers jours)','chart-no-axes-column',chart())}${section('Alertes et suivis','bell',alertList(),ib('Toutes les alertes','alerts','chevron-right'))}</div>`
+}
+const input=(label,name,v='',type='text',attr='')=>`<label>${label}<input type="${type}" name="${name}" value="${esc(v)}" ${attr}></label>`;
+const select=(label,name,opts,v,attr='')=>`<label>${label}<select name="${name}" ${attr}>${Object.entries(opts).map(([k,t])=>`<option value="${esc(k)}" ${String(v)===k?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`;
+const choices=(a,fn)=>Object.fromEntries(a.map(p=>[p.id,fn(p)]));
+const amount=(label,name,v,step='0.01')=>input(label,name,v,'number','min="0" required step="'+step+'"');
+const form=(task,body,label='Enregistrer',id='')=>`<form data-task="${task}" data-id="${id}">${body}<div class="actions"><button class="btn primary" type="submit">${icon('check',17)}${esc(label)}</button>${btn('Annuler',task==='settings'?'resetSettings':task==='newCustomer'?'resumeOrder':'close')}</div></form>`;
+const fields=body=>'<div class="fields">'+body+'</div>';
+const toolbar=(title,b='')=>`<div class="toolbar"><h2>${esc(title)}</h2><div class="actions">${b}</div></div>`;
+const primary=(l,o,a='',i='plus')=>btn(l,o,a,i,'primary');
+const table=(rows,titles)=>cells(rows,titles,'simple');
+const matches=(...items)=>fold(items.join(' ')).includes(fold(query));
+function inventory(list){
+ return table(list.map(p=>row('product',p.id,[`<span class="tool">${pic(p)}<span>${esc(p.name)}<small>${esc(p.sku)}</small></span></span>`,esc(p.cat),tag(p.free+' / '+p.stock,p.free?'green':'red'),p.service+' en entretien',money(p.day)+' / j'])),['Équipement','Catégorie','Disponible','Service','Tarif'])
+}
+function people(list){
+ return table(list.map(c=>row('client',c.id,[clientName(c),esc(c.email),esc(c.phone),tag(data.types[c.type],c.type),jobs.filter(j=>j.cid===c.id).length+' dossiers'])),['Client','Courriel','Téléphone','Paiement','Historique'])
+}
+function invoices(){
+ return jobs.flatMap(j=>j.bills.map(b=>({...b,j}))).sort((a,b)=>b.at-a.at)
+}
+function bills(list){
+ return table(list.map(b=>row('bill',b.j.id+':'+b.number,[esc(b.number),clientName(client(b.j)),date(b.at),esc(b.title),money(b.amount)])),['Facture','Client','Émise le','Nature','Montant'])
+}
+function draw(){
+ let html='';const box=$('#content');
+ if(query){
+   html=toolbar('Résultats',btn('Effacer','clear','','x'))+
+   section('Clients','users',people(customers.filter(c=>matches(c.name,c.email,c.phone))))+
+   section('Outils','wrench',inventory(products.filter(p=>matches(p.name,p.sku,p.cat))))+
+   section('Dossiers','calendar-days',listing(jobs.filter(j=>matches('L-'+j.id,client(j).name,...j.lines.map(l=>l.name+' '+l.sku),...j.bills.map(b=>b.number)))));
+ }else switch(page){
+ case 'dashboard':html=dashboard();break;
+ case 'rentals':case 'bookings':case 'orders':{
+   let list=page==='rentals'?active:page==='bookings'?booked:jobs.filter(j=>['quote','order','sale'].includes(j.state));
+   if(filter==='late')list=list.filter(late);
+   if(filter==='silent')list=list.filter(j=>j.reminders>=2&&!j.response);
+   if(filter==='pickup')list=list.filter(j=>j.response==='Ramassage demandé');
+   if(filter==='tomorrow')list=list.filter(j=>day(j.end)===day(data.now+86400));
+   if(filter==='history')list=jobs.filter(j=>['done','cancel'].includes(j.state));
+   const type=page==='rentals'?'active':page==='bookings'?'booked':'quote';
+   html=toolbar(nav[page][0],(page==='rentals'?btn(filter?'Toutes les locations':'Historique','filter',filter?'rentals':'rentals/history','clock'):page==='orders'?btn('Commande','new','order','clipboard-list')+btn('Vente','new','sale','shopping-cart'):'')+primary('Nouvelle '+({active:'location',booked:'réservation',quote:'soumission'})[type],'new',type))+
+    section(list.length+' dossier'+(list.length>1?'s':''),'calendar-days',listing(list));
+   if(page==='bookings')html+=section('Livraisons et ramassages','truck',listing([...booked,...active].filter(j=>j.delivery||j.response==='Ramassage demandé')));
+   break}
+ case 'clients':html=toolbar('Clients',primary('Ajouter un client','customer'))+section('Fiches clients','users',people(customers));break;
+ case 'inventory':case 'service':{
+   let list=products.filter(p=>(!category||p.cat===category)&&(page!=='service'||p.service));
+   html=toolbar(nav[page][0],btn('Importer','import','','upload')+btn('Exporter','export','stock','download')+primary('Ajouter un outil','product'))+
+    section(category||list.length+' produits','package',inventory(list),category?btn('Tout voir','page','inventory','x'):'');
+   if(page==='service')html+=section('Travaux prévus','wrench',list.map(p=>'<p><strong>'+esc(p.name)+'</strong> · '+esc(p.serviceNote||'À préciser')+'</p>').join('')+btn('Gérer le parc','page','inventory','arrow-right'));
+   break}
+ case 'billing':{
+   const list=invoices().filter(b=>filter==='all'||b.at>=data.now-90*86400);
+   html=toolbar('Facturation',btn('Exporter','export','bills','download')+primary('Créer une facture','chooseBill'))+
+   section('Soldes à recevoir','wallet',listing(jobs.filter(j=>billed(j)>totalPaid(j))))+
+   section(filter==='all'?'Toutes les factures':'Factures des 90 derniers jours','receipt',bills(list),btn(filter?'Voir 90 jours':'Tout voir','filter',filter?'billing':'billing/all','clock'));
+   break}
+ case 'leads':html=toolbar('Demandes d’information',btn('Catalogue public','public','','external-link'))+
+  section('Suivi des demandes','inbox',table(requests.map(r=>row('lead',r.id,[clientName(customer(r.cid)),esc(r.pids.map(id=>data.products[id].name).join(', ')),date(r.at,true),esc(r.source),tag(r.handled?'Traitée':'À traiter',r.handled?'green':'yellow')])),['Client','Produits','Date','Source','État']));break;
+ case 'messages':html=toolbar('Communications',btn('Actualiser','refresh','','refresh-cw'))+
+  section('Confirmations, soumissions et rappels','mail','<p class="hint">En démo, les messages restent ici ou sont redirigés vers des coordonnées de test configurées sur le serveur.</p>'+
+  table(messages.map(m=>row('message',m.key,[esc(m.subject),esc(m.to),date(m.at,true),m.channel==='email'?'Courriel':'SMS',tag(m.status,m.status==='Simulé'?'blue':'yellow')])),['Objet','Destinataire prévu','Date','Canal','Statut']));break;
+ case 'reports':{
+ const invoices30=invoices().filter(b=>b.at>=data.now-30*86400), rec=jobs.flatMap(j=>j.payments).filter(p=>p.at>=data.now-30*86400);
+ html=toolbar('Rapports',btn('Exporter les factures','export','bills','download'))+
+ '<div class="pair bottom">'+section('Départs sur 30 jours','chart-no-axes-column',chart())+section('Parc en location','layers',ring())+'</div>'+
+ section('Activité sur 30 jours','file-text',summary([['Factures émises',invoices30.length],['Montant facturé',money(sum(invoices30,'amount'))],['Paiements enregistrés',money(sum(rec,'amount'))],['Demandes reçues',requests.filter(r=>r.at>=data.now-30*86400).length]]));break}
+ case 'settings':{
+ const c=data.config;
+ html=toolbar('Paramètres')+section('Entreprise et tarification','settings',form('settings',fields(input('Entreprise','company',c.company,'text','required')+input('Adresse','address',c.address)+amount('Taxe de démonstration (%)','tax',c.tax)+amount('Retard par heure commencée (% du jour)','percent',c.percent))+
+ '<p class="hint">Les nouveaux contrats utilisent ces taux. Une demi-journée dure 4 h, une journée 24 h et un mois 28 jours. L’heure locale est celle de Toronto.</p>'))+
+ section('Services','messages-square',summary([['Paiement en ligne',data.square],['Courriel',data.mail?'Destinataire de test':'Simulation'],['SMS',data.sms?'Numéro de test':'Simulation'],['Rappels de retour','5 h, puis 1 h avant le retour'],['Boutique publique','Désactivée · vente par lien privé']]));
+ break}
+ }
+ box.innerHTML=html
+}
+const billed=j=>sum(j.bills,'amount');
+const summary=rows=>'<dl>'+rows.map(([l,v])=>'<div><dt>'+esc(l)+'</dt><dd>'+esc(v)+'</dd></div>').join('')+'</dl>';
+function customerForm(id='',resume=false){
+ const c=id?customer(id):{};
+ show(id?'Modifier le client':'Nouveau client',form(resume?'newCustomer':'customer',fields(input('Nom ou entreprise','name',c.name,'text','required maxlength=100')+select('Type de client','type',data.types,c.type||'cash')+
+ input('Courriel','email',c.email,'email')+input('Téléphone','phone',c.phone,'tel')+input('Adresse','address',c.address)+select('Avis de location','channel',{email:'Courriel',sms:'SMS',both:'Courriel et SMS',none:'Aucun'},c.channel))+
+ input('Note interne','note',c.note),'Enregistrer',id))
+}
+function productForm(id=''){
+ const p=id?data.products[id]:{stock:1};
+ const dollars=(l,f)=>amount(l,f,(p[f]||0)/100);
+ show(id?'Modifier l’équipement':'Ajouter un outil',form('product',fields(
+ input('Code','sku',p.sku,'text','required')+input('Nom','name',p.name,'text','required')+
+ input('Catégorie','cat',p.cat,'text','required list="categories"')+'<datalist id="categories">'+cats().map(g=>'<option>'+esc(g.name)+'</option>').join('')+'</datalist>'+
+ select('Illustration','pic',['Mini-pelle','Nacelle','Génératrice','Scie','Plaque','Perforateur','Générique'],p.pic??6)+
+ amount('Unités de location','stock',p.stock,1)+amount('En entretien','service',p.service||0,1)+
+ dollars('Demi-journée ($)','half')+dollars('Journée ($)','day')+dollars('Semaine ($)','week')+dollars('28 jours ($)','month')+
+ dollars('Prix de vente ($)','price')+amount('Stock de vente','saleStock',p.saleStock||0,1))+
+ input('Description publique','details',p.details)+input('Travaux à prévoir','serviceNote',p.serviceNote),'Enregistrer',id))
+}
+function showClient(id){
+ const c=customer(id);
+ show(c.name,`<div class="actions">${tag(data.types[c.type],c.type)}${btn('Modifier','customer',id,'pencil')}${primary('Nouvelle réservation','new','booked:'+id)}</div>`+
+ summary([['Courriel',c.email],['Téléphone',c.phone],['Adresse',c.address],['Note',c.note],['Solde facturé',money(jobs.filter(j=>j.cid==id).reduce((n,j)=>n+Math.max(0,billed(j)-totalPaid(j)),0))]])+
+ '<h3>Historique</h3>'+listing(jobs.filter(j=>j.cid==id))+'<h3>État de compte</h3>'+bills(invoices().filter(b=>b.j.cid==id))+btn('Imprimer','print','','printer'),true)
+}
+function lead(id){
+ const r=data.requests[id],c=customer(r.cid);
+ show('Demande nº '+id,summary([['Client',c.name],['Coordonnées',c.email+' '+c.phone],['Produits',r.pids.map(pid=>data.products[pid].name).join(', ')],['Demande',r.body],['Avis de disponibilité',r.ready?'Préparé':r.watch?'Demandé':'Non']])+
+ '<div class="actions">'+primary('Préparer une soumission','new','quote:'+c.id+':'+id)+btn('Voir la fiche','client',c.id)+(!r.handled?btn('Marquer comme traitée','handle',id):'')+'</div>')
+}
+function lineHTML(sale,pid='',qty=1){
+ const options=Object.fromEntries([['','Sélectionner un outil'],...products.filter(p=>sale?p.saleStock:p.stock).map(p=>['p'+p.id,p.name+' · '+money(sale?p.price:p.day)+(sale?'':' / j')])]);
+ return `<div class="line">${select('Équipement','pid',options,pid?'p'+pid:'','required')}${input('Qté','qty',qty,'number','min=1 required')}${ib('Retirer','remove','x')}<small class="free"></small></div>`
+}
+function readOrder(){
+ const f=$('form[data-task="create"]',modal), o=Object.fromEntries(new FormData(f));
+ o.state=f.dataset.state;o.rid=f.dataset.rid;
+ o.lines=$$('.line',f).map(l=>({pid:Number($('select',l).value.slice(1)),qty:Number($('input',l).value)}));return o
+}
+function newJob(state,cid='',rid='',draft=null){
+ const sale=state==='sale', r=data.requests[rid],start=draft?.start||local(data.now+(state==='active'?0:86400)),end=draft?.end||shift(start,24);
+ const opts=Object.fromEntries([['','Choisir un client'],...customers.map(c=>['c'+c.id,c.name+' · '+data.types[c.type]])]);
+ const lines=draft?.lines||r?.pids.map(pid=>({pid,qty:1}))||[{pid:'',qty:1}];
+ show(({active:'Nouvelle location',quote:'Nouvelle soumission',booked:'Nouvelle réservation',order:'Commande client',sale:'Vente par lien privé'})[state],
+ form('create',`<div class="clientpick">${select('Client','cid',opts,cid?'c'+cid:'','required')}${btn('Nouveau','newCustomer','','user-plus')}</div>
+ ${sale?'<p class="hint">La vente retire les articles du stock de vente. Partagez ensuite le lien de paiement privé.</p>':fields(input('Début','start',start,'datetime-local','required')+input('Retour prévu','end',end,'datetime-local','required'))+
+ '<div class="actions presets">'+[[4,'½ journée'],[24,'1 jour'],[168,'7 jours'],[672,'28 jours']].map(([n,t])=>btn(t,'length',n)).join('')+'</div>'}
+ <div id="lines">${lines.map(l=>lineHTML(sale,l.pid,l.qty)).join('')}</div>
+ ${btn('Ajouter un équipement','addLine','','plus','text')}<div id="estimate"></div>
+ ${fields(input('Livraison ou ramassage','delivery',draft?.delivery)+input('Camion et chauffeur','driver',draft?.driver))}
+ ${input('Note interne','note',draft?.note||r?.body,'text','maxlength=500')}`,state==='active'?'Démarrer la location':'Enregistrer'),true);
+ const f=$('form',modal);f.dataset.state=state;f.dataset.rid=rid;estimate()
+}
+function shift(start,h){
+ const t=new Date(start+'Z');if(!Number.isFinite(t.valueOf()))return '';
+ return new Date(+t+h*3600000).toISOString().slice(0,16)
+}
+let counter=0;
+async function estimate(){
+ const n=++counter, o=readOrder(),sale=o.state==='sale';
+ const span=(Date.parse(o.end+'Z')-Date.parse(o.start+'Z'))/3600000;
+ const days=Math.floor(span/24)+(span%24>4?1:0), half=span%24>0&&span%24<=4?1:0;
+ let net=0;
+ for(const l of o.lines){
+   const p=data.products[l.pid];if(!p)continue;
+   net+=l.qty*(sale?p.price:Math.floor(days/28)*p.month+Math.min(p.month,Math.floor(days%28/7)*p.week+Math.min(p.week,days%7*p.day+half*p.half)))
+ }
+ $('#estimate').textContent=!sale&&!(span>0)?'Vérifiez la période.':'Total estimé avec taxes · '+money(net+Math.round(net*data.config.tax/100));
+ try{
+   const stock=sale?null:(await call('availability',{start:o.start,end:o.end})).stock;
+   if(counter!==n||!$('#lines'))return;
+   $$('.line',modal).forEach((l,i)=>{
+      const {pid,qty}=o.lines[i], p=data.products[pid],count=sale?p?.saleStock:stock[pid];
+      const msg=$('.free',l); msg.textContent=p?count+' disponible(s)'+(sale?' à la vente':' pour cette période'):'';
+      msg.classList.toggle('danger',count<qty)
+   })
+ }catch(e){if(counter===n&&$('#estimate'))$('#estimate').textContent=e.message}
+}
+const stateActions={quote:{order:'Transformer en commande',booked:'Réserver'},order:{booked:'Réserver',active:'Démarrer'},booked:{active:'Démarrer la location'}};
+function documentBody(j,bill){
+ const c=data.config;
+ return `<div class="paper"><div class="paperhead"><div><h2>${esc(c.company)}</h2><small>${esc(c.address)}</small></div><div>${status(j)}<small>L-${j.id}</small></div></div>
+ ${admin?'<h3>'+esc(client(j).name)+'</h3><p>'+esc(client(j).address)+'</p>':''}
+ ${j.sale?'':summary([['Début',local(j.start).replace('T',' ')],['Retour prévu',local(j.end).replace('T',' ')],...(j.returned?[['Retour réel',local(j.returned).replace('T',' ')]]:[])])}
+ <h3>${bill?'Détail du contrat':'Équipements'}</h3>
+ ${j.lines.map(l=>`<div class="orderline">${pic(l)}<span>${l.qty} × ${esc(l.name)}<small>${esc(l.sku)}</small></span><b>${money(l.amount)}</b></div>`).join('')}
+ ${summary([...j.extensions.map(e=>['Prolongation · '+(e.kind==='day'?'1 journée':'½ journée'),money(e.net)]),...(j.late?[['Retard · '+j.hours+' h à '+j.percent+' %',money(j.late)]]:[]),['Sous-total',money(j.net)],['Taxes ('+j.tax+' %)',money(j.total-j.net)],['Total du contrat',money(j.total)]])}
+ <h3>Paiements</h3>${j.payments.length?summary(j.payments.map(p=>[date(p.at,true)+' · '+p.method+' · '+p.ref,money(p.amount)])):empty('Aucun paiement enregistré.')}
+ ${summary([['Solde du contrat',money(balance(j))]])}
+ ${j.bills.length?'<h3>Factures</h3>'+j.bills.map(b=>`<button class="bill" data-op="bill" data-arg="${j.id}:${b.number}">${esc(b.number)} · ${date(b.at)} · ${esc(b.title)}<b>${money(b.amount)}</b></button>`).join(''):''}
+ ${bill?'<div class="invoice">'+summary([['Facture',bill.number],['Émise le',day(bill.at)],[bill.title,money(bill.amount)],['Taxes incluses',money(bill.amount-Math.round(bill.amount/(1+j.tax/100)))],['Montant de cette facture',money(bill.amount)]])+'</div>':''}
+ </div>`
+}
+function showJob(id){
+ const j=job(id),st=j.state, canPay=['booked','active','done','sale'].includes(st),enabled=st!=='cancel';
+ let actions=Object.entries(stateActions[st]||{}).map(([k,v])=>primary(v,'move',id+':'+k)).join('');
+ if(st==='active')actions+=primary('Enregistrer le retour','return',id,'package-check');
+ if(canPay&&j.total>billed(j))actions+=btn('Facturer','invoice',id,'receipt');
+ if(canPay&&balance(j)>0)actions+=btn('Saisir un paiement','payment',id,'banknote');
+ if(enabled)actions+=btn(st==='quote'?'Envoyer la soumission':'Préparer l’avis','send',id,'send')+btn('Vue client','portal',id,'eye')+btn('Copier le lien','copy',id,'external-link');
+ actions+=btn('Imprimer','print','','printer');
+ if(['active','booked','order'].includes(st))actions+=btn('Livraison','dispatch',id,'truck');
+ if(['quote','order','booked','sale'].includes(st)&&!paidAny(j))actions+=btn('Annuler le dossier','cancel',id,'x','danger');
+ if(enabled)actions+=btn('Renouveler le lien','rotate',id,'rotate-ccw');
+ show(data.labels[st]+' · L-'+id,`<div class="actions">${actions}</div><p class="hint">${esc([data.types[client(j).type],j.note,j.delivery,j.driver,j.response,j.pending?'Paiement à vérifier dans la vue client':''].filter(Boolean).join(' · '))}</p>`+documentBody(j))
+}
+function paidAny(j){return billed(j)||totalPaid(j)}
+function confirmBox(title,body,op,id,label='Confirmer'){
+ show(title,'<p>'+esc(body)+'</p><div class="actions">'+primary(label,op,id,'check')+btn('Fermer','close')+'</div>')
+}
+function renderPublic(){
+ const j=data.job;
+ app.innerHTML=`<div class="public"><div class="publichead"><div><a href="${root}" aria-label="Retour au site">${logo}</a><span>${esc(data.config.company)} · Démonstration</span>${j?btn('Imprimer','print','','printer'):btn('Ma demande ('+selection.size+')','inquiry','','clipboard-list','primary')}</div></div><main id="catalog"></main></div>`;
+ const box=$('#catalog');
+ if(j){
+   const buttons=j.pending?`<a class="btn primary" href="${esc(j.pending.url)}">Reprendre le paiement</a>${btn('Vérifier le paiement Square','verify',j.id,'refresh-cw')}`:values(data.options).map(o=>btn(({day:'Prolonger de 1 jour',half:'Prolonger de 4 h',balance:'Payer le solde'})[o.kind]+' · '+money(o.amount),'checkout',o.kind,'wallet',o.kind==='balance'?'primary':'')).join('');
+   box.className='portal';box.innerHTML=section(data.labels[j.state]+' · L-'+j.id,'file-text',
+    (j.state==='active'?'<div class="actions">'+btn('Confirmer le retour','confirm',j.id,'calendar-check')+btn('Demander un ramassage','pickup',j.id,'truck')+'</div><p>'+esc(j.response)+'</p>':'')+
+    '<div class="actions">'+buttons+'</div><p class="hint">Démo · '+esc(data.square)+' · Aucun débit réel.</p>'+documentBody(j));
+   return
+ }
+ box.innerHTML=`<div class="intro"><div><h1>Équipement de location</h1><p>Choisissez vos outils et envoyez votre demande d’information.</p></div><label class="search">${icon('search')}<input id="catalogSearch" aria-label="Rechercher" placeholder="Rechercher un outil" value="${esc(query)}"></label></div>
+ <div class="actions cats">${['',...new Set(products.map(p=>p.cat))].map(k=>btn(k||'Tout','cat',k,'',category===k?'dark':'')).join('')}</div><div class="cataloggrid"></div><p class="hint">Démonstration · Inventaire fictif. Utilisez uniquement des coordonnées de test. Aucune réservation en ligne.</p>`;cards()
+}
+function cards(){
+ $('.cataloggrid').innerHTML=products.filter(p=>(!category||category===p.cat)&&matches(p.cat,p.sku,p.name,p.details)).map(p=>`<article class="card">${pic(p)}<div>${tag(p.free?'Disponible':'Sur demande',p.free?'green':'yellow')}<small>${esc(p.cat)} · ${esc(p.sku)}</small><h2>${esc(p.name)}</h2><p>${esc(p.details)}</p></div>
+ ${selection.has(p.id)?btn('Sélectionné · Retirer','pick',p.id,'check','chosen'):btn('Ajouter à ma demande','pick',p.id,'plus')}</article>`).join('')||empty('Aucun équipement trouvé.')
+}
+function inquiry(){
+ if(!selection.size){toast('Sélectionnez au moins un équipement.');return}
+ show('Demande d’information',form('inquiry','<p>'+[...selection].map(id=>esc(data.products[id].name)).join(' · ')+'</p><p class="hint">Démo · Utilisez des coordonnées fictives. Aucune réservation ne sera créée.</p>'+
+ fields(input('Nom ou entreprise','name','','text','required')+input('Courriel','email','','email','required')+input('Téléphone','phone','','tel')+input('Ville ou chantier','address'))+
+ '<label>Votre demande<textarea name="body" required maxlength="600"></textarea></label><label class="check"><input type="checkbox" name="watch"> M’aviser de la disponibilité</label><label class="check"><input type="checkbox" required name="consent"> J’accepte la création de ma fiche pour le suivi de cette demande.</label><input hidden name="website" autocomplete="off">','Envoyer la demande'))
+}
+function csv(type){
+ const columns=['Code','Nom','Catégorie','Quantité','Demi-journée','Jour','Semaine','28 jours','Prix vente','Stock vente','Détails'];
+ let rows=type==='bills'?[['Facture','Contrat','Client','Date','Montant CAD'],...invoices().map(b=>[b.number,b.j.id,client(b.j).name,day(b.at),b.amount/100])]:
+ [columns,...(type==='stock'?products.map(p=>[p.sku,p.name,p.cat,p.stock,p.half/100,p.day/100,p.week/100,p.month/100,p.price/100,p.saleStock,p.details]):[['OUT-01','Outil exemple','Outillage',3,45,60,240,720,0,0,'']])];
+ const text=rows.map(r=>r.map(x=>'"'+String(x).replace(/^(\s*[=+@-])/,"'$1").replaceAll('"','""')+'"').join(';')).join('\r\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+text],{type:'text/csv;charset=utf-8'}));a.download='LocationXpress-'+type+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)
+}
+async function handle(op,arg,el){
+ const [id,key,rid]=arg.split(':'), reopen=()=>showJob(id);
+ switch(op){
+ case 'menu':document.body.classList.toggle(innerWidth<=1000?'menu':'folded');break;
+ case 'profile':show('Mon espace','<p>'+esc(user)+'</p><div class="actions">'+btn('Paramètres','page','settings','settings')+btn('Actualiser les données','refresh','','refresh-cw')+'<a class="btn" href="'+root+'administrator/index.php">Retour à Joomla</a></div>');break;
+ case 'page':case 'clear':modal.close();screen(op==='page'?arg:page);break;
+ case 'refresh':await save('read',{},null,'Données actualisées');break;
+ case 'filter':modal.close();screen(...arg.split('/'));break;
+ case 'category':screen('inventory');category=arg;draw();break;
+ case 'alerts':show('Alertes et suivis',alertList(true));break;
+ case 'resetSettings':draw();break;
+ case 'resumeOrder':newJob(returnView.state,returnView.cid.slice(1),returnView.rid,returnView);break;
+ case 'close':modal.close();break;
+ case 'print':window.print();break;
+ case 'public':window.open(publicURL,'_blank','noopener');break;
+ case 'lead':lead(id);break;
+ case 'handle':await save(op,{id});break;
+ case 'message':{
+   const m=data.messages[id];show(m.subject,tag(m.status,'blue')+'<p>'+esc(m.channel+' · '+m.to)+'</p><p class="pre">'+esc(m.body)+'</p>'+(m.id?btn('Ouvrir le document','portal',m.id,'external-link')+btn('Contrat','job',m.id):''));break}
+ case 'customer':customerForm(arg);break;
+ case 'client':showClient(id);break;
+ case 'product':productForm(arg);break;
+ case 'new':newJob(id,key,rid);break;
+ case 'newCustomer':returnView=readOrder();customerForm('',true);break;
+ case 'length':{
+   const f=$('form',modal);f.elements.end.value=shift(f.elements.start.value,Number(arg));estimate();break}
+ case 'addLine':$('#lines').insertAdjacentHTML('beforeend',lineHTML(readOrder().state==='sale'));estimate();break;
+ case 'remove':if($$('.line',modal).length>1){el.closest('.line').remove();estimate()}break;
+ case 'job':showJob(id);break;
+ case 'bill':{
+    const j=admin?job(id):data.job;
+    show('Facture '+key,btn('Imprimer / PDF','print','','printer')+documentBody(j,j.bills.find(b=>b.number===key)));break}
+ case 'chooseBill':show('Créer une facture','<p>Sélectionnez le contrat à facturer.</p>'+listing(jobs.filter(j=>['booked','sale','active','done'].includes(j.state)&&j.total>billed(j))),true);break;
+ case 'move':await save('move',{id,dest:key},reopen);break;
+ case 'cancel':confirmBox('Annuler L-'+id,'Le stock sera libéré.','move',id+':cancel','Annuler le dossier');break;
+ case 'send':await save('send',{id},()=>screen('messages'),'Avis ajouté aux communications');break;
+ case 'invoice':confirmBox('Facturer L-'+id,'Solde à facturer · '+money(job(id).total-billed(job(id))),'doInvoice',id);break;
+ case 'doInvoice':await save('invoice',{id},reopen);break;
+ case 'return':{
+   const j=job(id),hours=Math.max(0,Math.ceil((Math.floor(Date.now()/1000)-j.end)/3600)),fee=Math.round(j.lines.reduce((a,l)=>a+l.qty*l.day,0)*hours*j.percent/100);
+   confirmBox('Retour · L-'+id,'Retour maintenant. Retard estimé de '+hours+' h, frais avant taxes de '+money(fee)+'. Le solde non facturé sera facturé.','doReturn',id,'Confirmer le retour');break}
+ case 'doReturn':await save('return',{id},reopen);break;
+ case 'rotate':confirmBox('Nouveau lien privé','Le lien précédent cessera de fonctionner.','doRotate',id);break;
+ case 'doRotate':await save('rotate',{id},reopen);break;
+ case 'payment':show('Saisir un paiement',form('payment',amount('Montant reçu ($)','value',balance(job(id))/100)+select('Mode','method',{'Comptant':'Comptant','Virement':'Virement','Terminal externe':'Terminal externe'})+'<p class="hint">Inscription au registre de démonstration. Aucun débit.</p>','Inscrire au dossier',id));break;
+ case 'dispatch':show('Livraison et ramassage',form('dispatch',input('Adresse ou instructions','delivery',job(id).delivery)+input('Camion et chauffeur','driver',job(id).driver),'Enregistrer',id));break;
+ case 'portal':window.open(link(job(id)),'_blank','noopener');break;
+ case 'copy':try{await navigator.clipboard.writeText(link(job(id)));toast('Lien privé copié')}catch{show('Lien privé',input('Lien du dossier','url',link(job(id)),'text','readonly'))}break;
+ case 'export':csv(arg);break;
+ case 'import':show('Importer l’inventaire',form('import',
+ '<p>CSV ou XLSX · 5 Mo et 2 000 lignes maximum. La première feuille doit contenir Code, Nom, Catégorie, Quantité et Jour. Un code existant met à jour le produit.</p><p class="hint">Tarifs omis · demi-journée à 75 %, semaine à 4 journées, 28 jours à 12 journées. Le stock doit couvrir les engagements.</p>'+
+ btn('Modèle CSV','export','modele','download')+input('Fichier','file','','file','accept=".xlsx,.csv" required'),'Importer le fichier'));break;
+ case 'cat':category=arg;renderPublic();break;
+ case 'pick':selection.has(+id)?selection.delete(+id):selection.add(+id);renderPublic();break;
+ case 'inquiry':inquiry();break;
+ case 'confirm':case 'pickup':await save('confirm',{pickup:op==='pickup'});break;
+ case 'checkout':{
+   const o=data.options.find(x=>x.kind===arg);
+   confirmBox('Paiement · '+data.square,money(o.amount)+(arg==='balance'?'':' · Nouveau retour le '+local(o.until).replace('T',' '))+' · Aucun débit réel.','pay',arg,data.square==='Simulation'?'Simuler le paiement':'Continuer avec Square');break}
+ case 'pay':{
+   const o=data.options.find(x=>x.kind===arg);
+   await save('checkout',{kind:arg,amount:o.amount,end:data.job.end,simulate:true},null,'Paiement confirmé');break}
+ case 'verify':await save('verify');break;
+ }
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-op]');if(b&&!busy)handle(b.dataset.op,b.dataset.arg||'',b).catch(error)});
+document.addEventListener('input',e=>{
+ if(e.target.id==='search'){query=e.target.value;draw()}
+ if(e.target.id==='catalogSearch'){query=e.target.value;cards()}
+});
+modal.addEventListener('change',e=>{if(e.target.closest('[data-task="create"]'))estimate()});
+document.addEventListener('submit',async e=>{
+ e.preventDefault();const f=e.target, a=f.dataset.task,id=f.dataset.id;
+ const obj=Object.fromEntries(new FormData(f));
+ try{
+   if(a==='import'){
+     if(obj.file.size>5000000)throw Error('Fichier trop volumineux.');
+     const file=await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(fr.result.split(',')[1]);fr.onerror=rej;fr.readAsDataURL(obj.file)});
+     await save(a,{file});return
+   }
+   if(a==='create'){let o=readOrder();o.cid=o.cid.slice(1);await save(a,o,r=>showJob(r.id));return}
+   if(a==='newCustomer'){await save('customer',obj,r=>newJob(returnView.state,r.id,returnView.rid,returnView));return}
+   if(a==='inquiry'){
+      obj.pids=[...selection];obj.source=new URLSearchParams(location.search).get('utm_source')?.slice(0,90)||'Catalogue';
+      await save(a,obj,()=>{selection.clear();renderPublic();show('Demande enregistrée','<p>Votre demande a été transmise à l’équipe de démonstration. Aucun outil n’a été réservé.</p>'+btn('Retour au catalogue','close'))});return
+   }
+   await save(a,{...obj,id},['payment','dispatch'].includes(a)?()=>showJob(id):null)
+ }catch(err){error(err)}
+});
+async function init(){
+ try{
+  const r=await call('read');apply(r.data);render()
+ }catch(e){app.innerHTML='<p class="loading">'+esc(e.message)+' <a href="'+endpoint+'">Recharger</a></p>'}
+}
+window.addEventListener('hashchange',()=>{modal.close();init()});
+window.addEventListener('focus',()=>{if(admin&&!busy&&!modal.open&&data&&!query)call('read').then(r=>{if(!busy&&!modal.open&&!query){apply(r.data);draw()}}).catch(error)});
+init();

@@ -1,0 +1,186 @@
+<?php
+namespace LX;
+
+date_default_timezone_set('America/Toronto');
+const TYPES = ['account'=>'Au compte','cash'=>'Sur réception','deposit'=>'Dépôt requis','hold'=>'Bloqué','other'=>'Autre'];
+const LABEL = ['quote'=>'Soumission','order'=>'Commande','booked'=>'Réservation','active'=>'En location','done'=>'Retournée','cancel'=>'Annulée','sale'=>'Vente'];
+function check($ok,string $error):void {if (!$ok) throw new \DomainException($error);}
+function field(array $in,string $key,int $max=100,bool $required=false):string {
+    $v=$in[$key]??'';
+    check(is_scalar($v),'Champ invalide.');
+    $v=trim((string)$v);
+    check(mb_strlen($v)<=$max && (!$required || $v!==''),"Vérifiez le champ « $key ».");
+    return $v;
+}
+function number($v,float $max=1000000,float $min=0):float {
+    $v=str_replace([',',' ','$',"\u{a0}"],['.','','',''],(string)$v);
+    check(is_numeric($v) && $v>=$min && $v<=$max,"Valeur attendue entre $min et $max.");
+    return (float)$v;
+}
+function countUnits($v,int $min=0):int {
+    $n=number($v,10000,$min); check(floor($n)==$n,'Quantité entière requise.'); return (int)$n;
+}
+function cad(int $n):string {return number_format($n/100,2,',',' ').' $';}
+function stamp(string $value):int {
+    $d=\DateTimeImmutable::createFromFormat('!Y-m-d\TH:i',$value);
+    check($d && $d->format('Y-m-d\TH:i')===$value, 'Date ou heure locale invalide.');
+    return $d->getTimestamp();
+}
+function local(int $stamp):string {return date('Y-m-d\TH:i',$stamp);}
+function after(int $start,int $days):int {return strtotime("+$days days",$start);}
+function token():string {return bin2hex(random_bytes(24));}
+function nextId(array $list):int {return $list?max(array_keys($list))+1:1;}
+function product(array $p):array {
+    $r=['sku'=>mb_strtoupper(field($p,'sku',40,true)),'name'=>field($p,'name',100,true),
+        'cat'=>field($p,'cat',60,true),'details'=>field($p,'details',600),
+        'stock'=>countUnits($p['stock']??0),'service'=>countUnits($p['service']??0),
+        'saleStock'=>countUnits($p['saleStock']??0),'pic'=>(int)number($p['pic']??6,6),
+        'serviceNote'=>field($p,'serviceNote',240)];
+    check($r['service']<=$r['stock'],'Trop d’unités en entretien.');
+    foreach(['half','day','week','month','price'] as $f) $r[$f]=(int)round(number($p[$f]??0)*100);
+    check(!$r['stock'] || min($r['half'],$r['day'],$r['week'],$r['month'])>0,'Indiquez les quatre tarifs de location.');
+    check(!$r['saleStock'] || $r['price']>0,'Prix de vente obligatoire.');
+    return $r;
+}
+function customer(array $p, bool $public=false):array {
+    $r=['name'=>field($p,'name',100,true),'email'=>strtolower(field($p,'email',150,$public)),
+        'phone'=>field($p,'phone',24),'address'=>field($p,'address',200),'type'=>$public?'cash':field($p,'type'),
+        'note'=>$public?'':field($p,'note',500),'channel'=>$public?'email':field($p,'channel')];
+    check(isset(TYPES[$r['type']]) && in_array($r['channel'],['email','sms','both','none'],true),'Type ou canal invalide.');
+    check(!$r['email'] || filter_var($r['email'],FILTER_VALIDATE_EMAIL),'Courriel invalide.');
+    check(!$r['phone'] || preg_match('/^\+?[\d ().-]{7,24}$/D',$r['phone']),'Téléphone invalide.');
+    check($r['email'] || !in_array($r['channel'],['email','both']),'Ajoutez un courriel pour les avis.');
+    check($r['phone'] || !in_array($r['channel'],['sms','both']),'Ajoutez le numéro pour les SMS.');
+    return $r;
+}
+// Evaluate the peak simultaneous demand, not the sum of unrelated bookings.
+function peak(array $s,int $pid,int $from,int $to,int $skip=0):int {
+    $events=[];
+    foreach ($s['jobs'] as $k=>$j) {
+        if ($k==$skip || !in_array($j['state'],['active','booked'],true)) continue;
+        $end=$j['end'];
+        if ($j['state']==='active' && $end<=$s['now']) $end=PHP_INT_MAX;
+        if (!empty($j['pending']['until'])) $end=max($end,$j['pending']['until']);
+        if ($j['start'] >= $to || $end <= $from) continue;
+        foreach ($j['lines'] as $l) if ($l['pid']==$pid) {
+            $a=max($from,$j['start']);
+            $events[$a]=($events[$a]??0)+$l['qty'];
+            $events[$end]=($events[$end]??0)-$l['qty'];
+        }
+    }
+    ksort($events,SORT_NUMERIC); $n=$max=0;
+    foreach ($events as $delta) {$n+=$delta;$max=max($max,$n);}
+    return $max;
+}
+function available(array $s,int $pid,int $from,int $to,int $skip=0):int {
+    $p=$s['products'][$pid];
+    return max(0,$p['stock']-$p['service']-peak($s,$pid,$from,$to,$skip));
+}
+function reserve(array $s,array $j,int $end): void {
+    check($s['customers'][$j['cid']]['type']!=='hold','Compte bloqué. Vérifiez la fiche client.');
+    foreach($j['lines'] as $l) {
+        $n=available($s,$l['pid'],$j['start'],$end,$j['id']);
+        check($n>=$l['qty'],"{$l['name']} · $n disponible(s) pour cette période.");
+    }
+}
+function duration(int $from,int $to):array {
+    check($to>$from && $to<=after($from,1092),'Durée invalide. Vérifiez le début et le retour.');
+    // Calendar days in Toronto, including daylight saving changes.
+    $a=(new \DateTimeImmutable())->setTimestamp($from);
+    $b=(new \DateTimeImmutable())->setTimestamp($to);
+    $days=$a->diff($b)->days;
+    $rest=$to-after($from,$days);
+    return [$days+($rest>14400?1:0),$rest>0 && $rest<=14400?1:0];
+}
+function rate(array $l,int $days,int $halves):int {
+    $cycles=intdiv($days,28); $rest=$days%28;
+    $tail=($rest%7)*$l['day']+$halves*$l['half'];
+    return $l['qty']*($cycles*$l['month']+min($l['month'],intdiv($rest,7)*$l['week']+min($l['week'],$tail)));
+}
+function calculate(array &$j):void {
+    [$days,$half]=duration($j['start'],$j['baseEnd']);
+    $net=0;
+    foreach ($j['lines'] as &$l) {
+        $l['amount']=$j['sale']?$l['price']*$l['qty']:rate($l,$days,$half);
+        $net+=$l['amount'];
+    }
+    $j['net']=$net+array_sum(array_column($j['extensions'],'net'))+$j['late'];
+    $j['total']=gross($j,$j['net']);
+}
+function gross(array $j,int $net):int {return $net+(int)round($net*$j['tax']/100);}
+function paid(array $j):int {return array_sum(array_column($j['payments'],'amount'));}
+function billed(array $j):int {return array_sum(array_column($j['bills'],'amount'));}
+function addJob(array &$s,array $in,bool $sample=false):int {
+    $cid=(int)($in['cid']??0); $state=field($in,'state');
+    check(isset($s['customers'][$cid]) && in_array($state,['quote','order','booked','active','sale'],true),'Sélectionnez le client et le type de document.');
+    $sale=$state==='sale';
+    $start=$sale?$s['now']:stamp(field($in,'start'));
+    $end=$sale?after($start,1):stamp(field($in,'end'));
+    if (!$sample && in_array($state,['active','booked'])) {
+        check($end>$s['now'],'Le retour doit être à venir.');
+        check($state!=='active' || $start<=$s['now']+60,'Pour un départ futur, choisissez Réservation.');
+    }
+    $lines=[]; $raw=$in['lines']??[];
+    check(is_array($raw) && count($raw)>0 && count($raw)<=50,'Choisissez de 1 à 50 produits.');
+    foreach ($raw as $item) {
+        $pid=(int)($item['pid']??0);
+        check(isset($s['products'][$pid]) && !isset($lines[$pid]),'Produit absent ou en double. Ajustez la quantité.');
+        $p=$s['products'][$pid]; $qty=countUnits($item['qty']??0,1);
+        check($sale?$qty<=$p['saleStock']:$p['stock']>0,'Stock insuffisant pour '.$p['name']);
+        if ($sale) $s['products'][$pid]['saleStock']-=$qty;
+        $lines[$pid]=compact('pid','qty')+array_intersect_key($p,array_flip(['sku','name','cat','pic','half','day','week','month','price']));
+    }
+    $id=max(1001,nextId($s['jobs'])); $lines=array_values($lines);
+    $j=compact('id','state','cid','lines','start','end','sale')+['baseEnd'=>$end,'late'=>0,
+        'note'=>field($in,'note',500),'delivery'=>field($in,'delivery',200),'driver'=>field($in,'driver',80),
+        'tax'=>$s['config']['tax'],'percent'=>$s['config']['percent'],'token'=>token(),'response'=>'',
+        'payments'=>[],'bills'=>[],'extensions'=>[],'reminders'=>0,'pending'=>null,'created'=>$s['now']];
+    calculate($j);
+    if (in_array($state,['active','booked'])) reserve($s,$j,$end);
+    if ($sale) check($s['customers'][$cid]['type']!=='hold','Compte bloqué.');
+    $s['jobs'][$id]=$j;
+    if (!$sample && in_array($state,['active','booked','sale'])) notify($s,$id,$sale?'Commande de vente':'Confirmation de location');
+    return $id;
+}
+function notify(array &$s,int $id,string $subject):void {
+    $j=$s['jobs'][$id]; $c=$s['customers'][$j['cid']];
+    if ($c['channel']==='none') return;
+    $body="$subject · L-$id\n".implode(', ',array_map(fn($l)=>$l['qty'].' × '.$l['name'],$j['lines']));
+    if (!$j['sale']) $body.="\nDu ".date('Y-m-d H:i',$j['start'])." au ".date('Y-m-d H:i',$j['end'])." (Toronto)";
+    $body.="\nTotal ".cad($j['total']).' · Solde '.cad($j['total']-paid($j));
+    foreach ($c['channel']==='both'?['email','sms']:[$c['channel']] as $channel) {
+        $to=$c[$channel==='sms'?'phone':'email'];
+        $key=nextId($s['messages']);
+        $s['messages'][$key]=compact('id','subject','body','channel','to')+['at'=>$s['now'],'status'=>'En attente','key'=>$key];
+    }
+}
+function invoice(array &$s,array &$j,int $amount,string $title):void {
+    if ($amount<=0) return;
+    $j['bills'][]=['number'=>'F-'.(++$s['serial']),'at'=>$s['now'],'title'=>$title,'amount'=>$amount];
+    notify($s,$j['id'],$title);
+}
+function tick(array &$s):void {
+    foreach ($s['jobs'] as &$j) {
+        if ($j['state']!=='active') continue;
+        $id=$j['id']; $remaining=$j['end']-$s['now'];
+        if (!$j['response'] && ($j['reminders']===0 && $remaining<=18000 || $j['reminders']===1 && $remaining<=3600 && $s['now']-($j['lastReminder']??0)>=3600)) {
+            $j['reminders']++;
+            $j['lastReminder']=$s['now']; notify($s,$id,'Rappel de retour · confirmer ou prolonger');
+        }
+        $cycle=array_sum(array_map(fn($l)=>$l['month']*$l['qty'],$j['lines']));
+        for ($n=1;$n<=39 && after($j['start'],28*$n)<=min($j['end'],$s['now']);$n++) {
+            $target=min($j['total'],gross($j,$cycle*$n));
+            invoice($s,$j,$target-billed($j),"Facture périodique · cycle $n de 28 jours");
+        }
+    }
+    unset($j);
+    foreach ($s['requests'] as &$r) {
+        if (!$r['watch'] || $r['ready'] || $r['handled']) continue;
+        foreach ($r['pids'] as $p) if (!available($s,$p,$s['now'],$s['now']+1)) continue 2;
+        $r['ready']=true;
+        $key=nextId($s['messages']);
+        $s['messages'][$key]=['key'=>$key,'id'=>0,'channel'=>'email','to'=>$s['customers'][$r['cid']]['email'],
+            'subject'=>'Disponibilité','body'=>'Équipement disponible sur demande : '.implode(', ',array_map(fn($p)=>$s['products'][$p]['name'],$r['pids'])),
+            'at'=>$s['now'],'status'=>'En attente'];
+    }
+}

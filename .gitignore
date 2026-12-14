@@ -1,0 +1,11 @@
+/dist/
+/.local/
+/node_modules/
+*.log
+.env*
+settings.php
+*.sqlite*
+*.bak
+*.zip
+data.json
+*.lock
