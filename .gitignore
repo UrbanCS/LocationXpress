@@ -9,3 +9,6 @@ settings.php
 *.zip
 data.json
 *.lock
+square.key
+square.bin
+lx-data/

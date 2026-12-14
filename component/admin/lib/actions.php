@@ -2,6 +2,7 @@
 namespace LX;
 require_once __DIR__.'/domain.php';
 require_once __DIR__.'/providers.php';
+const PAYMENT_LABELS=['simulation'=>'Simulation','sandbox'=>'Square Sandbox','production'=>'Square · paiements réels','paused'=>'Paiements suspendus'];
 
 function updateProduct(array &$s,array $p,int $id):int {
     if (!$id) $id=nextId($s['products']);
@@ -75,7 +76,11 @@ function action(array &$s,string $a,array $in,bool $admin,array $settings):array
                     'company'=>field($in,'company',80,true),'address'=>field($in,'address',180)];
                 return [];
             case 'create':
-                $id=addJob($s,$in);
+                $binding=isset($settings['gateway'])?$settings['gateway']->binding():['env'=>'simulation'];
+                if ($binding['env']==='production') {
+                    check(($in['paymentMode']??'')==='production' && !empty($in['realOrder']),'Confirmez la création d’un dossier payable en argent réel.');
+                }
+                $id=addJob($s,$in,false,$binding);
                 $rid=(int)($in['rid']??0);
                 if ($rid && ($s['requests'][$rid]['cid']??0)===$s['jobs'][$id]['cid']) $s['requests'][$rid]['handled']=true;
                 return compact('id');
@@ -97,19 +102,23 @@ function action(array &$s,string $a,array $in,bool $admin,array $settings):array
         $j['response']=!empty($in['pickup'])?'Ramassage demandé':'Retour confirmé';
         return [];
     }
-    if ($a==='verify' && $j['pending']) {
-        $p=$j['pending'];
-        $ref=checkSquare($settings,$p);
-        settle($s,$j,$p,'Square',$ref);
-        return [];
+    if ($a==='verify' || ($admin && $a==='cancelLink')) {
+        if (!$j['pending']) return ['notice'=>'Dossier actualisé.'];
+        check(!empty($j['pending']['env']),'Vérifiez cet ancien lien dans Square.');
+        $result=$settings['gateway']->reconcile($s,$id,$a==='cancelLink');
+        return ['notice'=>match($result){
+            'paid'=>'Paiement confirmé par Square.','cancelled'=>'Lien annulé. Aucun paiement inscrit.',
+            default=>'Paiement en attente de confirmation.'}];
     }
     check(!$j['pending'],'Un paiement Square est en cours de vérification.');
     if ($a==='checkout') {
         check((int)($in['end']??0)===$j['end'],'Le contrat a changé. Actualisez la page.');
         $p=paymentRequest($s,$j,field($in,'kind'));
         check((int)$in['amount']===$p['amount'],'Montant modifié. Actualisez la page.');
-        if (squareReady($settings)) {
-            $j['pending']=$p+startSquare($settings,$j,$p);
+        $env=$j['gateway']['env']??'simulation';
+        if ($env!=='simulation') {
+            check(($in['paymentMode']??'')===$env && empty($in['simulate']),'Vérifiez le mode de paiement.');
+            $j['pending']=$p+$settings['gateway']->start($j,$p);
             return ['redirect'=>$j['pending']['url']];
         }
         check(!empty($in['simulate']),'Confirmez la simulation.');
@@ -172,23 +181,31 @@ function validLink(array $j,array $in,int $now):bool {
     return $j['state']!=='cancel' && $now<after($j['end'],30) && hash_equals($j['token'],field($in,'token',64));
 }
 function present(array $s,bool $admin,array $in,array $settings):array {
-    $out=['now'=>$s['now'],'config'=>$s['config'],'square'=>squareReady($settings)?'Square Sandbox':'Simulation','version'=>$s['version']];
+    $gateway=$settings['gateway']??null;
+    $mode=$gateway?->mode()??'simulation';
+    $out=['now'=>$s['now'],'config'=>$s['config'],'mode'=>$mode,'square'=>PAYMENT_LABELS[$mode],'version'=>$s['version']];
     foreach ($s['products'] as $pid=>$p) {
         $p['free']=available($s,$pid,$s['now'],$s['now']+1);
         if ($admin) $s['products'][$pid]=$p;
         elseif ($p['stock']>0) $out['products'][$pid]=array_intersect_key($p,array_flip(['name','id','cat','details','pic','free','sku']));
     }
     if ($admin) {
+        $out['payments']=$gateway?->info();
+        $out['deliveryModes']=['email'=>deliveryMode($settings,'email'),'sms'=>deliveryMode($settings,'sms')];
         unset($s['limits']);
         return $out+$s+['types'=>TYPES,'labels'=>LABEL,'mail'=>!empty($settings['test_email']),'sms'=>!empty($settings['test_sms'])];
     }
     if (!empty($in['token'])) {
         $j=$s['jobs'][(int)($in['id']??0)]??null;
         check($j && validLink($j,$in,$s['now']),'Ce lien est invalide ou expiré.');
-        foreach (['half','day','balance'] as $kind) {
+        $mode=$j['gateway']['env']??'simulation';
+        $out['mode']=$mode;
+        $out['square']=PAYMENT_LABELS[$mode];
+        $out['disabled']=$mode!=='simulation' && !$gateway?->payable($j['gateway']);
+        if (!$out['disabled'] && !$j['pending']) foreach (['half','day','balance'] as $kind) {
             try {$out['options'][]=paymentRequest($s,$j,$kind);} catch (\DomainException) {}
         }
-        unset($j['note'],$j['driver'],$j['delivery'],$j['token'],$j['cid']);
+        unset($j['note'],$j['driver'],$j['delivery'],$j['token'],$j['cid'],$j['gateway']);
         $j['pending']=$j['pending']?['url'=>$j['pending']['url']]:null;
         $out['job']=$j; $out['labels']=LABEL;
     }

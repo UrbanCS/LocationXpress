@@ -51,6 +51,10 @@ function customer(array $p, bool $public=false):array {
     check(!$r['phone'] || preg_match('/^\+?[\d ().-]{7,24}$/D',$r['phone']),'Téléphone invalide.');
     check($r['email'] || !in_array($r['channel'],['email','both']),'Ajoutez un courriel pour les avis.');
     check($r['phone'] || !in_array($r['channel'],['sms','both']),'Ajoutez le numéro pour les SMS.');
+    $r['consent']=!$public && !empty($p['consent']);
+    if ($r['consent'] && in_array($r['channel'],['sms','both'])) {
+        check((bool)preg_match('/^\+?1?\d{10}$/D',preg_replace('/[\s().-]/','',$r['phone'])),'Pour les SMS, inscrivez un numéro nord-américain complet.');
+    }
     return $r;
 }
 // Evaluate the peak simultaneous demand, not the sum of unrelated bookings.
@@ -110,7 +114,7 @@ function calculate(array &$j):void {
 function gross(array $j,int $net):int {return $net+(int)round($net*$j['tax']/100);}
 function paid(array $j):int {return array_sum(array_column($j['payments'],'amount'));}
 function billed(array $j):int {return array_sum(array_column($j['bills'],'amount'));}
-function addJob(array &$s,array $in,bool $sample=false):int {
+function addJob(array &$s,array $in,bool $sample=false,array $binding=['env'=>'simulation']):int {
     $cid=(int)($in['cid']??0); $state=field($in,'state');
     check(isset($s['customers'][$cid]) && in_array($state,['quote','order','booked','active','sale'],true),'Sélectionnez le client et le type de document.');
     $sale=$state==='sale';
@@ -138,6 +142,7 @@ function addJob(array &$s,array $in,bool $sample=false):int {
     calculate($j);
     if (in_array($state,['active','booked'])) reserve($s,$j,$end);
     if ($sale) check($s['customers'][$cid]['type']!=='hold','Compte bloqué.');
+    $j['gateway']=$binding;
     $s['jobs'][$id]=$j;
     if (!$sample && in_array($state,['active','booked','sale'])) notify($s,$id,$sale?'Commande de vente':'Confirmation de location');
     return $id;

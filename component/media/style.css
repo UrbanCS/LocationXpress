@@ -241,6 +241,19 @@ article .btn{margin-top:auto}
  .card{border-radius:13px}
 }
 @media(max-width:480px){header h1 span{display:none}.metric{gap:7px;font-size:11px}.metric i{width:34px;height:36px;border-radius:9px}.metric b{font-size:22px}.sectiontitle h2{font-size:16px;gap:5px}.sectiontitle h2 svg{width:17px}.btn.text{font-size:11px}.metric svg{width:22px}.btn{font-size:12px;padding:8px 10px}.card{padding:11px}.middle .sectiontitle .btn svg{display:none}}
+.sqtop,.sqbrand{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.sqtop{justify-content:space-between;padding:4px 0 8px}
+.sqbrand{font-size:23px;letter-spacing:-.05em}
+.sqlogo{display:inline-block;border:6px solid #141b29;width:33px;height:33px;border-radius:8px;padding:5px}
+.sqlogo:before{content:"";display:block;background:#141b29;height:100%;border-radius:2px}
+.sqsteps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:12px;margin:18px 0}
+.sqsteps>div{padding:15px;border:1px solid var(--line);border-radius:12px;display:flex;align-items:flex-start;flex-direction:column}
+.sqsteps strong{font-size:15px;margin-bottom:9px}
+.sqsteps p{color:var(--sub);font-size:13px;flex:1}
+.sqsteps .btn{width:100%}
+.btn[disabled]{cursor:default;opacity:.58}
+.square summary{cursor:pointer;font-weight:600;margin-top:16px;color:#a94b0e}
+.square a,.dialogbody .hint a{text-decoration:underline}
 @media print{
  body,.publichead{background:white;color:black}
  body:has(dialog[open]) #app,.actions,.ib,.btn,aside,header,.hint,.publichead,#toast{display:none!important}

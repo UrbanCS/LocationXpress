@@ -95,5 +95,27 @@ $res=run($dir,'move',['version'=>$res['data']['version'],'id'=>$id,'dest'=>'acti
 run($dir,'tick',[],false,$t+20*3600);
 $again=run($dir,'read',[],true,$t+20*3600);
 ok($again['data']['jobs'][$id]['reminders']===1 && $again['data']['version']===$res['data']['version']+1,'rappel planifié enregistré une seule fois');
+$contacts=['customers'=>[1=>['consent'=>true]],'jobs'=>[1=>['id'=>1,'cid'=>1,'state'=>'booked','gateway'=>['env'=>'simulation'],'token'=>'test-link']]];
+$channels=['delivery_site'=>'https://example.invalid','customer_email'=>true,'customer_sms'=>true,'from'=>'+16135550100','sid'=>'fake','auth'=>'test-only'];
+$msg=['id'=>1,'body'=>'Rappel','to'=>'essai@example.invalid','channel'=>'email'];
+ok(LX\envelope($contacts,$channels,$msg)===null,'aucun envoi direct sur une simulation');
+$contacts['jobs'][1]['gateway']['env']='production';
+$contacts['customers'][1]['consent']=false;
+ok(LX\envelope($contacts,$channels,$msg)===null,'aucun envoi direct sans consentement');
+$contacts['customers'][1]['consent']=true;
+$mail=LX\envelope($contacts,$channels,$msg);
+ok($mail['to']===$msg['to'] && str_contains($mail['body'],'#dossier/1/test-link'),'lien individuel inclus dans le courriel autorisé');
+$sms=LX\envelope($contacts,$channels,['channel'=>'sms','to'=>'613-555-0100']+$msg);
+ok($sms['to']==='+16135550100' && !$sms['test'],'préparation du SMS autorisé sans envoi réseau');
+$test=LX\envelope($contacts,['test_email'=>'only@example.invalid']+$channels,$msg);
+ok($test['test'] && $test['to']==='only@example.invalid','destination de test prioritaire');
+$sale=cmdSale($dir,$t);
+ok($sale['job']['state']==='sale' && $sale['job']['total']===LX\paid($sale['job']) && count($sale['job']['bills'])===1,'vente par lien privé payée et facturée en simulation');
+function cmdSale(string $dir,int $t):array {
+    $d=run($dir,'read',[],true,$t)['data'];
+    $r=run($dir,'create',['version'=>$d['version'],'cid'=>2,'state'=>'sale','lines'=>[['pid'=>3,'qty'=>1]]],true,$t);
+    $id=$r['result']['id'];$j=$r['data']['jobs'][$id];
+    return run($dir,'checkout',['id'=>$id,'token'=>$j['token'],'end'=>$j['end'],'amount'=>$j['total'],'kind'=>'balance','simulate'=>true],false,$t)['data'];
+}
 foreach(['write.lock','data.json','test.xlsx'] as $file) unlink($dir.'/'.$file);
 rmdir($dir);

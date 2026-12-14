@@ -2,13 +2,35 @@
 namespace LX;
 require_once __DIR__.'/store.php';
 
-function serve(string $dir,string $root,bool $admin,string $csrf,string $user):void {
+function serve(string $dir,string $root,bool $admin,string $csrf,string $user,bool $manager=false,string $site=''):void {
     ini_set('display_errors','0');
     header('Cache-Control: private, no-store, max-age=0');
     header('Referrer-Policy: no-referrer');
     header('X-Content-Type-Options: nosniff');
     header('X-Robots-Tag: noindex, nofollow');
     header("Content-Security-Policy: default-src 'self'; frame-ancestors 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'");
+    $ctx=['site'=>$site,'manager'=>$admin && $manager,'session'=>hash('sha256',$csrf)];
+    $route=$_GET['lx']??'';
+    if ($route==='oauth' && $admin && $_SERVER['REQUEST_METHOD']==='GET') {
+        $status='failed';
+        try {$status=run($dir,'_oauth',$_GET,true,null,$ctx);}
+        catch (\Throwable) {}
+        $env=($_GET['env']??'')==='production'?'production':'sandbox';
+        header('Location: '.$root.'administrator/index.php?option=com_locationxpress#paiements/'.$env.'/'.$status,true,303);
+        return;
+    }
+    if ($route==='hook' && !$admin && $_SERVER['REQUEST_METHOD']==='POST') {
+        try {
+            $raw=file_get_contents('php://input',false,null,0,1000001);
+            check(strlen($raw)<=1000000,'Notification trop volumineuse.');
+            run($dir,'_hook',['body'=>$raw,'env'=>$_GET['env']??'',
+                'signature'=>$_SERVER['HTTP_X_SQUARE_HMACSHA256_SIGNATURE']??''],false,null,$ctx);
+            http_response_code(204);
+        } catch (\DomainException $e) {
+            http_response_code($e->getMessage()==='Signature incorrecte.'?403:503);
+        } catch (\Throwable) {http_response_code(503);}
+        return;
+    }
     if ($_SERVER['REQUEST_METHOD']==='POST') {
         header('Content-Type: application/json; charset=utf-8');
         try {
@@ -16,8 +38,8 @@ function serve(string $dir,string $root,bool $admin,string $csrf,string $user):v
             check(($_SERVER['CONTENT_LENGTH']??0)<7500000,'Fichier trop volumineux.');
             $in=json_decode(file_get_contents('php://input'),true,20,JSON_THROW_ON_ERROR);
             $a=field($in,'action',30,true);
-            check($a!=='tick','Action privée.');
-            echo json_encode(run($dir,$a,$in,$admin),JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
+            check($a!=='tick' && !str_starts_with($a,'_'),'Action privée.');
+            echo json_encode(run($dir,$a,$in,$admin,null,$ctx),JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
         } catch (\DomainException $e) {
             http_response_code(422); echo json_encode(['error'=>$e->getMessage()]);
         } catch (\Throwable $e) {
@@ -28,7 +50,7 @@ function serve(string $dir,string $root,bool $admin,string $csrf,string $user):v
     }
     $assets=htmlspecialchars($root.'media/com_locationxpress/',ENT_QUOTES);
     $title=$admin?'Gestion des locations':'Catalogue d’équipement';
-    $version='1.0.1';
+    $version='1.1.0';
     header('Content-Type: text/html; charset=utf-8');
     ?>
 <!doctype html>

@@ -24,7 +24,8 @@ return new class implements ServiceProviderInterface {
                         require_once dirname(__DIR__).'/lib/http.php';
                         while (ob_get_level() > 0 && ob_end_clean()) {}
                         \LX\serve(dirname(JPATH_ROOT).'/lx-data', Uri::root(true).'/', $admin,
-                            Session::getFormToken(), $admin ? $user->name : '');
+                            Session::getFormToken(), $admin ? $user->name : '',
+                            $admin && $user->authorise('core.admin'), Uri::root());
                         $this->app->close();
                     }
                 };

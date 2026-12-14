@@ -10,4 +10,4 @@ if (str_starts_with($_SERVER['REQUEST_URI'],'/media/com_locationxpress/')) {
 require_once dirname(__DIR__).'/component/admin/lib/http.php';
 session_start();
 $_SESSION['lx']??=bin2hex(random_bytes(24));
-LX\serve(dirname(__DIR__).'/.local','/',str_starts_with($_SERVER['REQUEST_URI'],'/administrator/'), $_SESSION['lx'],'Administrateur');
+LX\serve(dirname(__DIR__).'/.local','/',str_starts_with($_SERVER['REQUEST_URI'],'/administrator/'), $_SESSION['lx'],'Administrateur',true,'http://127.0.0.1:8912/');

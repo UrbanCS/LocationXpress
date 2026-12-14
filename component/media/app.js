@@ -38,7 +38,10 @@ async function save(action,input={},next=null,note='Enregistré'){
  if(busy)return;busy=true;document.body.classList.add('busy');
  try{
    const r=await call(action,input);apply(r.data);
-   if(r.result.redirect){location.assign(r.result.redirect);return}
+   if(r.result.redirect){
+     if(action==='checkout'&&!admin)sessionStorage.setItem('lx-return',location.hash);
+     location.assign(r.result.redirect);return
+   }
    modal.close();render();
    if(next)next(r.result);
    toast(r.result.notice||note)
@@ -54,7 +57,7 @@ function render(){
  if(!admin){renderPublic();return}
  const newRequests=requests.filter(r=>!r.handled).length;
  app.innerHTML=`<div class="shade" data-op="menu"></div><aside>${logo}<nav>${Object.entries(nav).map(([k,[label,ic]])=>`<button data-op="page" data-arg="${k}" class="${k===page?'here':''}">${icon(ic)}${label}${k==='leads'&&newRequests?'<b>'+newRequests+'</b>':''}</button>`).join('')}</nav>
- <div class="foot"><a href="${publicURL}" target="_blank" rel="noopener">${icon('external-link',17)} Catalogue public</a><small>ENVIRONNEMENT DÉMO</small></div></aside>
+ <div class="foot"><a href="${publicURL}" target="_blank" rel="noopener">${icon('external-link',17)} Catalogue public</a><small>${esc(data.square)}</small></div></aside>
  <div class="main"><header>${ib('Menu','menu','menu')}<h1>Système de location <span>d’outils</span></h1>
  <label class="search">${icon('search')}<input id="search" placeholder="Rechercher un client, un outil, une location…" aria-label="Recherche globale" value="${esc(query)}"></label>
  <div class="bell">${ib('Alertes','alerts','bell')}<b>${alerts().filter(x=>x[0]).length}</b></div>
@@ -132,6 +135,78 @@ function invoices(){
 function bills(list){
  return table(list.map(b=>row('bill',b.j.id+':'+b.number,[esc(b.number),clientName(client(b.j)),date(b.at),esc(b.title),money(b.amount)])),['Facture','Client','Émise le','Nature','Montant'])
 }
+let squareEnv=location.hash.startsWith('#paiements/production')?'production':'sandbox';
+const channels={simulation:'Simulation',test:'Destination de test',client:'Clients autorisés · production'};
+const modes={simulation:'Simulation',production:'Paiements réels',sandbox:'Square Sandbox',paused:'Paiements suspendus'};
+function squarePanel(){
+ const cfg=data.payments;
+ if(!cfg)return section('Paiements','wallet',tag(data.square,'blue')+'<p class="hint">La configuration Square est réservée aux super utilisateurs Joomla.</p>');
+ const k=squareEnv,x=cfg[k],live=k==='production',enabled=data.mode===k;
+ const current=x.connected?(x.location?(enabled?'Actif':'Établissement choisi'):'Compte connecté'):(x.configured?'Prêt à connecter':'À configurer');
+ const tab=(env,l)=>btn(l,'sqTab',env,'',k===env?'dark':'');
+ const tasks=jobs.filter(j=>j.pending?.env===k);
+ return section('Paiements','wallet',`
+   <div class="sqtop"><div class="sqbrand"><span class="sqlogo"></span><b>Square</b></div>
+   <div class="actions">${tab('sandbox','Sandbox')}${tab('production','Production')}</div></div>
+   <p class="hint">Mode des nouveaux dossiers · <strong>${esc(data.square)}</strong>. Les contrats existants conservent leur mode de paiement.</p>
+   <div class="sqsteps">
+    <div><strong>1. Application</strong>${tag(x.configured?'Configurée':'À configurer',x.configured?'green':'yellow')}
+    <p>${x.configured?'Les clés sont enregistrées sur le serveur.':'Configurer une fois l’application Square du client.'}</p>
+    ${!x.connected?btn(x.configured?'Modifier les clés':'Configurer l’application','sqSetup',k,'settings'):btn('Gérer la signature','sqSignature',k,'settings')}</div>
+    <div><strong>2. Compte marchand</strong>${tag(x.connected?'Connecté':'Non connecté',x.connected?'green':'')}
+    <p>${x.connected?'Marchand · '+esc(x.merchant):'Le commerçant donne son autorisation sur Square.'}</p>
+    ${x.configured?btn(x.connected?'Renouveler la connexion':'Connecter mon compte Square','sqConnect',k,'external-link',x.connected?'':'primary'):'<button type="button" class="btn" disabled>Connecter mon compte Square</button>'}</div>
+    <div><strong>3. Établissement</strong>${tag(enabled?'Actif':(x.location?'Sélectionné':'À sélectionner'),enabled?'green':'')}
+    <p>${x.location?esc(x.locations[x.location]):'Choisir un établissement actif en dollars canadiens.'}</p>
+    ${x.connected?btn('Choisir l’établissement','sqChoose',k,'map-pin'):'<button type="button" class="btn" disabled>Choisir l’établissement</button>'}</div>
+   </div>
+   ${x.warning?'<p class="error">'+esc(x.warning)+'</p>':''}
+   <div class="actions">
+   ${x.connected?btn('Vérifier la connexion','sqCheck',k,'refresh-cw'):''}
+   ${x.connected&&x.location&&!enabled?primary(live?'Activer les paiements réels':'Activer le Sandbox','sqActivate',k,'wallet'):''}
+   ${enabled?btn('Suspendre les paiements','sqPause',k):''}
+   ${data.mode!=='simulation'?btn('Mode simulation','sqDemo',k):''}
+   ${x.connected||x.merchant?btn('Déconnecter','sqDisconnect',k,'x','danger'):''}
+   </div>
+   <details><summary>Adresses à inscrire dans Square Developer</summary>${squareUrls(x)}
+   <div class="actions">${x.configured?btn('Modifier la clé de signature','sqSignature',k):''}</div></details>
+   ${x.connected?summary([['Dernière vérification',x.checked?date(x.checked,true):'À effectuer'],['Expiration de l’accès',day(x.expires)],['Notifications Square',x.signed?(x.lastHook?date(x.lastHook,true):'Signature configurée'):'Vérification automatique par le serveur']]):''}
+   ${tasks.length?'<h3>Paiements en attente</h3>'+tasks.map(j=>btn('L-'+j.id+' · '+money(j.pending.amount)+(j.pending.review?' · À vérifier':''),'job',j.id)).join(' '):''}
+   `,tag(current,enabled?'green':'blue'),'square')
+}
+function squareUrls(x){
+ return '<p class="hint">Utilisez les valeurs de l’environnement sélectionné dans la <a href="https://developer.squareup.com/apps" target="_blank" rel="noopener noreferrer">console Square</a>.</p>'+
+ input('OAuth · URL de redirection','oauthURL',x.callback,'text','readonly')+
+ input('Webhooks · URL de notification','hookURL',x.webhook,'text','readonly')+
+ '<p class="hint">Événements · payment.created, payment.updated et oauth.authorization.revoked. Le serveur vérifie aussi les paiements toutes les cinq minutes.</p>'
+}
+function squareDialog(op,k){
+ const x=data.payments[k],env=k==='production'?'Production':'Sandbox';
+ const hidden='<input type="hidden" name="env" value="'+k+'">';
+ if(op==='sqSetup'||op==='sqSignature'){
+   const first=op==='sqSetup';
+   show('Square · '+env,squareUrls(x)+form(first?'square.configure':'square.signature',hidden+
+     (first?input('Identifiant de l’application Square','client','','text','required autocomplete="off"')+input('Secret de l’application OAuth','secret','','password','required minlength="12" autocomplete="new-password"'):'')+
+     input('Clé de signature des webhooks'+(first?' (facultative)':''),'signature','','password','autocomplete="new-password"'+(first?'':' required'))+
+     '<p class="hint">Saisissez les clés de votre application Square. Ne saisissez jamais un mot de passe marchand ou un numéro de carte.</p>','Enregistrer la configuration'));return
+ }
+ if(op==='sqChoose'){
+   if(data.mode===k){toast('Suspendez les paiements avant de changer d’établissement.');return}
+   if(!values(x.locations).length){toast('Aucun établissement admissible. Vérifiez la connexion.');return}
+   show('Choisir l’établissement',form('square.select',hidden+select('Établissement Square en CAD','location',x.locations,x.location,'required'),'Enregistrer le choix'));return
+ }
+ if(op==='sqActivate'){
+   show('Activation · '+env,form('square.activate',hidden+input('Marchand','merchant',x.merchant,'text','readonly')+'<input type="hidden" name="location" value="'+esc(x.location)+'">'+
+    '<p>Établissement · <strong>'+esc(x.locations[x.location])+'</strong></p>'+
+    (k==='production'?'<label class="check"><input type="checkbox" name="consent" required> Les nouveaux dossiers permettront des paiements réels en CAD sur ce compte.</label>'+input('Saisir ACTIVER pour confirmer','confirmation','','text','required pattern="ACTIVER" autocomplete="off"'):'<p>Les transactions seront traitées dans le Sandbox de Square. Aucun débit réel.</p>'),'Activer'));return
+ }
+ const [label,info,a]={
+ sqDisconnect:['Déconnecter Square','Cette action révoque l’autorisation du compte pour cette application. Les paiements en cours doivent être traités au préalable.','disconnect'],
+ sqDemo:['Revenir à la simulation','Les nouveaux dossiers seront simulés. Les anciens contrats Square ne pourront pas être payés en simulation. Les liens de paiement déjà émis restent valides jusqu’à leur résolution.','demo'],
+ sqPause:['Suspendre les paiements','Les liens déjà émis restent valides jusqu’à leur résolution. La création de nouveaux dossiers sera suspendue.','pause']}[op];
+ confirmBox(label,info,'sqConfirm',k+':'+a)
+}
+
 function draw(){
  let html='';const box=$('#content');
  if(query){
@@ -169,7 +244,7 @@ function draw(){
  case 'leads':html=toolbar('Demandes d’information',btn('Catalogue public','public','','external-link'))+
   section('Suivi des demandes','inbox',table(requests.map(r=>row('lead',r.id,[clientName(customer(r.cid)),esc(r.pids.map(id=>data.products[id].name).join(', ')),date(r.at,true),esc(r.source),tag(r.handled?'Traitée':'À traiter',r.handled?'green':'yellow')])),['Client','Produits','Date','Source','État']));break;
  case 'messages':html=toolbar('Communications',btn('Actualiser','refresh','','refresh-cw'))+
-  section('Confirmations, soumissions et rappels','mail','<p class="hint">En démo, les messages restent ici ou sont redirigés vers des coordonnées de test configurées sur le serveur.</p>'+
+  section('Confirmations, soumissions et rappels','mail','<p class="hint">Courriels · '+channels[data.deliveryModes.email]+' — SMS · '+channels[data.deliveryModes.sms]+'. Les dossiers de démonstration ne génèrent aucun envoi direct au client.</p>'+
   table(messages.map(m=>row('message',m.key,[esc(m.subject),esc(m.to),date(m.at,true),m.channel==='email'?'Courriel':'SMS',tag(m.status,m.status==='Simulé'?'blue':'yellow')])),['Objet','Destinataire prévu','Date','Canal','Statut']));break;
  case 'reports':{
  const invoices30=invoices().filter(b=>b.at>=data.now-30*86400), rec=jobs.flatMap(j=>j.payments).filter(p=>p.at>=data.now-30*86400);
@@ -178,9 +253,9 @@ function draw(){
  section('Activité sur 30 jours','file-text',summary([['Factures émises',invoices30.length],['Montant facturé',money(sum(invoices30,'amount'))],['Paiements enregistrés',money(sum(rec,'amount'))],['Demandes reçues',requests.filter(r=>r.at>=data.now-30*86400).length]]));break}
  case 'settings':{
  const c=data.config;
- html=toolbar('Paramètres')+section('Entreprise et tarification','settings',form('settings',fields(input('Entreprise','company',c.company,'text','required')+input('Adresse','address',c.address)+amount('Taxe de démonstration (%)','tax',c.tax)+amount('Retard par heure commencée (% du jour)','percent',c.percent))+
+ html=toolbar('Paramètres')+squarePanel()+section('Entreprise et tarification','settings',form('settings',fields(input('Entreprise','company',c.company,'text','required')+input('Adresse','address',c.address)+amount('Taxe (%)','tax',c.tax)+amount('Retard par heure commencée (% du jour)','percent',c.percent))+
  '<p class="hint">Les nouveaux contrats utilisent ces taux. Une demi-journée dure 4 h, une journée 24 h et un mois 28 jours. L’heure locale est celle de Toronto.</p>'))+
- section('Services','messages-square',summary([['Paiement en ligne',data.square],['Courriel',data.mail?'Destinataire de test':'Simulation'],['SMS',data.sms?'Numéro de test':'Simulation'],['Rappels de retour','5 h, puis 1 h avant le retour'],['Boutique publique','Désactivée · vente par lien privé']]));
+ section('Services','messages-square',summary([['Paiement en ligne',data.square],['Courriel',channels[data.deliveryModes.email]],['SMS',channels[data.deliveryModes.sms]],['Rappels de retour','5 h, puis 1 h avant le retour'],['Boutique publique','Désactivée · vente par lien privé']]));
  break}
  }
  box.innerHTML=html
@@ -191,7 +266,7 @@ function customerForm(id='',resume=false){
  const c=id?customer(id):{};
  show(id?'Modifier le client':'Nouveau client',form(resume?'newCustomer':'customer',fields(input('Nom ou entreprise','name',c.name,'text','required maxlength=100')+select('Type de client','type',data.types,c.type||'cash')+
  input('Courriel','email',c.email,'email')+input('Téléphone','phone',c.phone,'tel')+input('Adresse','address',c.address)+select('Avis de location','channel',{email:'Courriel',sms:'SMS',both:'Courriel et SMS',none:'Aucun'},c.channel))+
- input('Note interne','note',c.note),'Enregistrer',id))
+ '<label class="check"><input type="checkbox" name="consent" '+(c.consent?'checked':'')+'> Coordonnées vérifiées et accord du client pour les avis de transaction en production</label>'+input('Note interne','note',c.note),'Enregistrer',id))
 }
 function productForm(id=''){
  const p=id?data.products[id]:{stock:1};
@@ -230,7 +305,9 @@ function newJob(state,cid='',rid='',draft=null){
  const opts=Object.fromEntries([['','Choisir un client'],...customers.map(c=>['c'+c.id,c.name+' · '+data.types[c.type]])]);
  const lines=draft?.lines||r?.pids.map(pid=>({pid,qty:1}))||[{pid:'',qty:1}];
  show(({active:'Nouvelle location',quote:'Nouvelle soumission',booked:'Nouvelle réservation',order:'Commande client',sale:'Vente par lien privé'})[state],
- form('create',`<div class="clientpick">${select('Client','cid',opts,cid?'c'+cid:'','required')}${btn('Nouveau','newCustomer','','user-plus')}</div>
+ form('create',`<p>${tag(data.square,data.mode==='production'?'red':'blue')}</p>
+ ${data.mode==='production'?'<label class="check"><input type="checkbox" name="realOrder" required> Ce dossier pourra recevoir de vrais paiements Square.</label>':''}
+ <div class="clientpick">${select('Client','cid',opts,cid?'c'+cid:'','required')}${btn('Nouveau','newCustomer','','user-plus')}</div>
  ${sale?'<p class="hint">La vente retire les articles du stock de vente. Partagez ensuite le lien de paiement privé.</p>':fields(input('Début','start',start,'datetime-local','required')+input('Retour prévu','end',end,'datetime-local','required'))+
  '<div class="actions presets">'+[[4,'½ journée'],[24,'1 jour'],[168,'7 jours'],[672,'28 jours']].map(([n,t])=>btn(t,'length',n)).join('')+'</div>'}
  <div id="lines">${lines.map(l=>lineHTML(sale,l.pid,l.qty)).join('')}</div>
@@ -290,7 +367,8 @@ function showJob(id){
  if(['active','booked','order'].includes(st))actions+=btn('Livraison','dispatch',id,'truck');
  if(['quote','order','booked','sale'].includes(st)&&!paidAny(j))actions+=btn('Annuler le dossier','cancel',id,'x','danger');
  if(enabled)actions+=btn('Renouveler le lien','rotate',id,'rotate-ccw');
- show(data.labels[st]+' · L-'+id,`<div class="actions">${actions}</div><p class="hint">${esc([data.types[client(j).type],j.note,j.delivery,j.driver,j.response,j.pending?'Paiement à vérifier dans la vue client':''].filter(Boolean).join(' · '))}</p>`+documentBody(j))
+ if(j.pending)actions=btn('Vérifier le paiement','verifyAdmin',id,'refresh-cw')+btn('Annuler le lien en attente','cancelPay',id,'x')+btn('Vue client','portal',id,'eye');
+ show(data.labels[st]+' · L-'+id,`<p>${tag(modes[j.gateway?.env||'simulation'],j.gateway?.env==='production'?'red':'blue')}</p><div class="actions">${actions}</div><p class="hint">${esc([data.types[client(j).type],j.note,j.delivery,j.driver,j.response,j.pending?'Paiement à vérifier dans la vue client':''].filter(Boolean).join(' · '))}</p>`+documentBody(j))
 }
 function paidAny(j){return billed(j)||totalPaid(j)}
 function confirmBox(title,body,op,id,label='Confirmer'){
@@ -298,17 +376,17 @@ function confirmBox(title,body,op,id,label='Confirmer'){
 }
 function renderPublic(){
  const j=data.job;
- app.innerHTML=`<div class="public"><div class="publichead"><div><a href="${root}" aria-label="Retour au site">${logo}</a><span>${esc(data.config.company)} · Démonstration</span>${j?btn('Imprimer','print','','printer'):btn('Ma demande ('+selection.size+')','inquiry','','clipboard-list','primary')}</div></div><main id="catalog"></main></div>`;
+ app.innerHTML=`<div class="public"><div class="publichead"><div><a href="${root}" aria-label="Retour au site">${logo}</a><span>${esc(data.config.company)} · ${data.mode==='production'?'Location et vente':'Démonstration'}</span>${j?btn('Imprimer','print','','printer'):btn('Ma demande ('+selection.size+')','inquiry','','clipboard-list','primary')}</div></div><main id="catalog"></main></div>`;
  const box=$('#catalog');
  if(j){
    const buttons=j.pending?`<a class="btn primary" href="${esc(j.pending.url)}">Reprendre le paiement</a>${btn('Vérifier le paiement Square','verify',j.id,'refresh-cw')}`:values(data.options).map(o=>btn(({day:'Prolonger de 1 jour',half:'Prolonger de 4 h',balance:'Payer le solde'})[o.kind]+' · '+money(o.amount),'checkout',o.kind,'wallet',o.kind==='balance'?'primary':'')).join('');
    box.className='portal';box.innerHTML=section(data.labels[j.state]+' · L-'+j.id,'file-text',
     (j.state==='active'?'<div class="actions">'+btn('Confirmer le retour','confirm',j.id,'calendar-check')+btn('Demander un ramassage','pickup',j.id,'truck')+'</div><p>'+esc(j.response)+'</p>':'')+
-    '<div class="actions">'+buttons+'</div><p class="hint">Démo · '+esc(data.square)+' · Aucun débit réel.</p>'+documentBody(j));
+    '<div class="actions">'+buttons+'</div><p class="hint">'+(data.disabled?'Paiement indisponible. Communiquez avec le comptoir.':data.mode==='production'?'Paiement réel en CAD sur la page sécurisée de Square.':esc(data.square)+' · Aucun débit réel.')+'</p>'+documentBody(j));
    return
  }
  box.innerHTML=`<div class="intro"><div><h1>Équipement de location</h1><p>Choisissez vos outils et envoyez votre demande d’information.</p></div><label class="search">${icon('search')}<input id="catalogSearch" aria-label="Rechercher" placeholder="Rechercher un outil" value="${esc(query)}"></label></div>
- <div class="actions cats">${['',...new Set(products.map(p=>p.cat))].map(k=>btn(k||'Tout','cat',k,'',category===k?'dark':'')).join('')}</div><div class="cataloggrid"></div><p class="hint">Démonstration · Inventaire fictif. Utilisez uniquement des coordonnées de test. Aucune réservation en ligne.</p>`;cards()
+ <div class="actions cats">${['',...new Set(products.map(p=>p.cat))].map(k=>btn(k||'Tout','cat',k,'',category===k?'dark':'')).join('')}</div><div class="cataloggrid"></div><p class="hint">${data.mode==='production'?'':'Démonstration · Inventaire fictif. Utilisez uniquement des coordonnées de test. '}Aucune réservation en ligne.</p>`;cards()
 }
 function cards(){
  $('.cataloggrid').innerHTML=products.filter(p=>(!category||category===p.cat)&&matches(p.cat,p.sku,p.name,p.details)).map(p=>`<article class="card">${pic(p)}<div>${tag(p.free?'Disponible':'Sur demande',p.free?'green':'yellow')}<small>${esc(p.cat)} · ${esc(p.sku)}</small><h2>${esc(p.name)}</h2><p>${esc(p.details)}</p></div>
@@ -316,7 +394,7 @@ function cards(){
 }
 function inquiry(){
  if(!selection.size){toast('Sélectionnez au moins un équipement.');return}
- show('Demande d’information',form('inquiry','<p>'+[...selection].map(id=>esc(data.products[id].name)).join(' · ')+'</p><p class="hint">Démo · Utilisez des coordonnées fictives. Aucune réservation ne sera créée.</p>'+
+ show('Demande d’information',form('inquiry','<p>'+[...selection].map(id=>esc(data.products[id].name)).join(' · ')+'</p><p class="hint">'+(data.mode==='production'?'':'Démo · Utilisez des coordonnées fictives. ')+'Aucune réservation ne sera créée.</p>'+
  fields(input('Nom ou entreprise','name','','text','required')+input('Courriel','email','','email','required')+input('Téléphone','phone','','tel')+input('Ville ou chantier','address'))+
  '<label>Votre demande<textarea name="body" required maxlength="600"></textarea></label><label class="check"><input type="checkbox" name="watch"> M’aviser de la disponibilité</label><label class="check"><input type="checkbox" required name="consent"> J’accepte la création de ma fiche pour le suivi de cette demande.</label><input hidden name="website" autocomplete="off">','Envoyer la demande'))
 }
@@ -362,7 +440,13 @@ async function handle(op,arg,el){
  case 'chooseBill':show('Créer une facture','<p>Sélectionnez le contrat à facturer.</p>'+listing(jobs.filter(j=>['booked','sale','active','done'].includes(j.state)&&j.total>billed(j))),true);break;
  case 'move':await save('move',{id,dest:key},reopen);break;
  case 'cancel':confirmBox('Annuler L-'+id,'Le stock sera libéré.','move',id+':cancel','Annuler le dossier');break;
- case 'send':await save('send',{id},()=>screen('messages'),'Avis ajouté aux communications');break;
+ case 'send':{
+    const j=job(id),c=client(j);
+    if(j.gateway?.env==='production'&&c.consent&&values(data.deliveryModes).includes('client')){
+      confirmBox('Envoi au client','Confirmer l’envoi à '+c.name+' selon le canal choisi sur sa fiche ?','confirmSend',id,'Envoyer');break
+    }
+    await save('send',{id},()=>screen('messages'),'Avis ajouté aux communications');break}
+ case 'confirmSend':await save('send',{id},()=>screen('messages'),'Consultez le statut de transmission');break;
  case 'invoice':confirmBox('Facturer L-'+id,'Solde à facturer · '+money(job(id).total-billed(job(id))),'doInvoice',id);break;
  case 'doInvoice':await save('invoice',{id},reopen);break;
  case 'return':{
@@ -371,7 +455,7 @@ async function handle(op,arg,el){
  case 'doReturn':await save('return',{id},reopen);break;
  case 'rotate':confirmBox('Nouveau lien privé','Le lien précédent cessera de fonctionner.','doRotate',id);break;
  case 'doRotate':await save('rotate',{id},reopen);break;
- case 'payment':show('Saisir un paiement',form('payment',amount('Montant reçu ($)','value',balance(job(id))/100)+select('Mode','method',{'Comptant':'Comptant','Virement':'Virement','Terminal externe':'Terminal externe'})+'<p class="hint">Inscription au registre de démonstration. Aucun débit.</p>','Inscrire au dossier',id));break;
+ case 'payment':show('Saisir un paiement',form('payment',amount('Montant reçu ($)','value',balance(job(id))/100)+select('Mode','method',{'Comptant':'Comptant','Virement':'Virement','Terminal externe':'Terminal externe'})+'<p class="hint">Inscription d’un paiement reçu séparément. Aucun débit.</p>','Inscrire au dossier',id));break;
  case 'dispatch':show('Livraison et ramassage',form('dispatch',input('Adresse ou instructions','delivery',job(id).delivery)+input('Camion et chauffeur','driver',job(id).driver),'Enregistrer',id));break;
  case 'portal':window.open(link(job(id)),'_blank','noopener');break;
  case 'copy':try{await navigator.clipboard.writeText(link(job(id)));toast('Lien privé copié')}catch{show('Lien privé',input('Lien du dossier','url',link(job(id)),'text','readonly'))}break;
@@ -385,11 +469,19 @@ async function handle(op,arg,el){
  case 'confirm':case 'pickup':await save('confirm',{pickup:op==='pickup'});break;
  case 'checkout':{
    const o=data.options.find(x=>x.kind===arg);
-   confirmBox('Paiement · '+data.square,money(o.amount)+(arg==='balance'?'':' · Nouveau retour le '+local(o.until).replace('T',' '))+' · Aucun débit réel.','pay',arg,data.square==='Simulation'?'Simuler le paiement':'Continuer avec Square');break}
+   confirmBox('Paiement · '+data.square,money(o.amount)+(arg==='balance'?'':' · Nouveau retour le '+local(o.until).replace('T',' '))+(data.mode==='production'?' · Paiement réel auprès de Square.':' · Aucun débit réel.'),'pay',arg,data.mode==='simulation'?'Simuler le paiement':'Continuer avec Square');break}
  case 'pay':{
    const o=data.options.find(x=>x.kind===arg);
-   await save('checkout',{kind:arg,amount:o.amount,end:data.job.end,simulate:true},null,'Paiement confirmé');break}
+   await save('checkout',{kind:arg,amount:o.amount,end:data.job.end,simulate:data.mode==='simulation',paymentMode:data.mode},null,'Paiement confirmé');break}
  case 'verify':await save('verify');break;
+ case 'verifyAdmin':await save('verify',{id},reopen);break;
+ case 'cancelPay':confirmBox('Annuler le lien de paiement','Le paiement sera vérifié auprès de Square avant toute libération du créneau.','cancelLink',id);break;
+ case 'cancelLink':await save('cancelLink',{id},reopen);break;
+ case 'sqTab':squareEnv=arg;draw();break;
+ case 'sqSetup':case 'sqSignature':case 'sqChoose':case 'sqActivate':case 'sqPause':case 'sqDemo':case 'sqDisconnect':squareDialog(op,arg);break;
+ case 'sqCheck':await save('square.locations',{env:arg},null,'Connexion vérifiée');break;
+ case 'sqConnect':await save('square.connect',{env:arg});break;
+ case 'sqConfirm':await save('square.'+key,{env:id});break;
  }
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-op]');if(b&&!busy)handle(b.dataset.op,b.dataset.arg||'',b).catch(error)});
@@ -407,7 +499,7 @@ document.addEventListener('submit',async e=>{
      const file=await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(fr.result.split(',')[1]);fr.onerror=rej;fr.readAsDataURL(obj.file)});
      await save(a,{file});return
    }
-   if(a==='create'){let o=readOrder();o.cid=o.cid.slice(1);await save(a,o,r=>showJob(r.id));return}
+   if(a==='create'){let o=readOrder();o.cid=o.cid.slice(1);o.paymentMode=data.mode;await save(a,o,r=>showJob(r.id));return}
    if(a==='newCustomer'){await save('customer',obj,r=>newJob(returnView.state,r.id,returnView.rid,returnView));return}
    if(a==='inquiry'){
       obj.pids=[...selection];obj.source=new URLSearchParams(location.search).get('utm_source')?.slice(0,90)||'Catalogue';
@@ -418,7 +510,21 @@ document.addEventListener('submit',async e=>{
 });
 async function init(){
  try{
-  const r=await call('read');apply(r.data);render()
+  const returned=!admin&&new URLSearchParams(location.search).get('lx')==='return';
+  if(returned){
+    const target=sessionStorage.getItem('lx-return')||'';
+    sessionStorage.removeItem('lx-return');
+    history.replaceState(null,'',endpoint+(/^#dossier\/\d+\/[a-f0-9]{48}$/.test(target)?target:''));
+  }
+  const oauth=admin&&location.hash.startsWith('#paiements');
+  if(oauth)page='settings';
+  const r=await call('read');apply(r.data);render();
+  if(oauth){
+    const msg={failed:'Autorisation invalide ou expirée. Relancez la connexion.',refused:'Autorisation refusée.',check:'Compte connecté. Actualisez les établissements.',connected:'Compte connecté. Choisissez votre établissement.'}[location.hash.split('/')[2]];
+    if(msg)toast(msg);history.replaceState(null,'',endpoint+'#paiements');
+  }
+  if(returned&&!data.job)toast('Le serveur vérifiera le paiement. Utilisez votre lien de dossier pour consulter le solde.');
+  if(!admin&&data.job?.pending)await save('verify');
  }catch(e){app.innerHTML='<p class="loading">'+esc(e.message)+' <a href="'+endpoint+'">Recharger</a></p>'}
 }
 window.addEventListener('hashchange',()=>{modal.close();init()});
