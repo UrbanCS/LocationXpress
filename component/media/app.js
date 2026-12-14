@@ -163,7 +163,7 @@ async function loadChannels(target,op='info',params={}){
    const response=await call('channels.'+op,{...params,target,revision:channelState?.revision});
    channelTarget=target;channelState=response.result;
    showChannels();
-   if(!target&&op==='save'){apply((await call('read')).data);render()}
+   if(!target&&['save','invoiceProfile','inbox'].includes(op)){apply((await call('read')).data);render()}
  }finally{busy=false}
 }
 function showChannels(){
@@ -184,7 +184,7 @@ function showChannels(){
  };
  const p=peopleAccess.find(x=>x.login===channelTarget);
  show('Avis · '+channelName(),'<p>Les confirmations, factures et rappels suivent le canal et l’accord inscrits sur la fiche client. Les dossiers de démonstration restent en simulation.</p>'+
-   '<div class="fields">'+line('email')+line('sms')+'</div>'+
+   '<div class="fields">'+line('email')+line('sms')+'</div>'+servicePanel(s)+
    '<h3>Rappels automatiques</h3><p>Un rappel 5 h avant le retour, puis un autre 1 h avant si le client n’a pas répondu. Les deux envois sont espacés d’au moins une heure.</p>'+
    '<p class="hint">'+(s.cron?'Dernière vérification du serveur le '+date(s.cron,true):'La première vérification du serveur suivra l’enregistrement des réglages.')+'</p>'+
    '<h3>Ventes par lien individuel</h3><p>'+esc(modes[s.sales])+' · '+(s.sales==='production'?'Créez une vente et copiez le lien privé de son dossier.':'Le responsable doit connecter Square et activer la production dans Paramètres → Paiements.')+'</p>'+
@@ -370,7 +370,9 @@ function showClient(id){
 }
 function lead(id){
  const r=data.requests[id],c=customer(r.cid);
- show('Demande nº '+id,summary([['Client',c.name],['Coordonnées',c.email+' '+c.phone],['Produits',r.pids.map(pid=>data.products[pid].name).join(', ')],['Demande',r.body],['Avis de disponibilité',r.ready?'Préparé':r.watch?'Demandé':'Non']])+
+ show('Demande nº '+id,summary([['Client',c.name],['Coordonnées',c.email+' '+c.phone],['Adresse du client',r.address||c.address||'À confirmer'],
+ ['Remise',r.handoff?handoffText(r):'À confirmer'],['Début souhaité',r.start?local(r.start).replace('T',' '):'À confirmer'],['Durée',r.duration||'À confirmer'],
+ ['Retour prévu',r.end?local(r.end).replace('T',' '):'À confirmer'],['Avis à l’équipe',r.notice||'Aucun envoi'],['Produits',r.pids.map(pid=>data.products[pid].name).join(', ')],['Demande',r.body],['Avis de disponibilité',r.ready?'Préparé':r.watch?'Demandé':'Non']])+
  '<div class="actions">'+primary('Préparer une soumission','new','quote:'+c.id+':'+id)+btn('Voir la fiche','client',c.id)+(!r.handled?btn('Marquer comme traitée','handle',id):'')+'</div>')
 }
 function lineHTML(sale,pid='',qty=1){
@@ -383,21 +385,22 @@ function readOrder(){
  o.lines=$$('.line',f).map(l=>({pid:Number($('select',l).value.slice(1)),qty:Number($('input',l).value)}));return o
 }
 function newJob(state,cid='',rid='',draft=null){
- const sale=state==='sale', r=data.requests[rid],start=draft?.start||local(data.now+(state==='active'?0:86400)),end=draft?.end||shift(start,24);
+ const sale=state==='sale', r=data.requests[rid],start=draft?.start||(r?.start?local(r.start):local(state==='active'?Math.floor(Date.now()/1000):data.now+86400)),end=draft?.end||(r?.end?local(r.end):shift(start,24));
  const opts=Object.fromEntries([['','Choisir un client'],...customers.map(c=>['c'+c.id,c.name+' · '+data.types[c.type]])]);
  const lines=draft?.lines||r?.pids.map(pid=>({pid,qty:1}))||[{pid:'',qty:1}];
  show(({active:'Nouvelle location',quote:'Nouvelle soumission',booked:'Nouvelle réservation',order:'Commande client',sale:'Vente par lien privé'})[state],
  form('create',`<p>${tag(data.square,data.mode==='production'?'red':'blue')}</p>
  ${data.mode==='production'?'<label class="check"><input type="checkbox" name="realOrder" required> Ce dossier pourra recevoir de vrais paiements Square et envoyer les avis autorisés.</label>':''}
  ${!sale&&data.mode==='simulation'&&values(data.deliveryModes).includes('client')?'<label class="check"><input type="checkbox" name="counter"> Dossier réel au comptoir · envoyer les avis autorisés, sans paiement en ligne</label>':''}
+ ${state==='active'?'<p class="flowHint">La location démarre maintenant. Pour un départ futur, choisissez « Nouvelle réservation ».</p>':state==='booked'?'<p class="flowHint">Le matériel sera réservé pour la période choisie. Démarrez la location lors de la remise au client.</p>':''}
  <div class="clientpick">${select('Client','cid',opts,cid?'c'+cid:'','required')}${btn('Nouveau','newCustomer','','user-plus')}</div>
  ${sale?'<p class="hint">La vente retire les articles du stock de vente. '+(data.mode==='production'?'Le client pourra payer avec son lien privé.':'Ce lien est réservé aux essais. Pour encaisser, activez Square en production avant de créer la vente.')+'</p>':fields(input('Début','start',start,'datetime-local','required')+input('Retour prévu','end',end,'datetime-local','required'))+
  '<div class="actions presets">'+[[4,'½ journée'],[24,'1 jour'],[168,'7 jours'],[672,'28 jours']].map(([n,t])=>btn(t,'length',n)).join('')+'</div>'}
  <div id="lines">${lines.map(l=>lineHTML(sale,l.pid,l.qty)).join('')}</div>
  ${btn('Ajouter un équipement','addLine','','plus','text')}<div id="estimate"></div>
- ${fields(input('Livraison ou ramassage','delivery',draft?.delivery)+input('Camion et chauffeur','driver',draft?.driver))}
+ ${handoffFields(draft||r)}
  ${input('Note interne','note',draft?.note||r?.body,'text','maxlength=500')}`,state==='active'?'Démarrer la location':'Enregistrer'),true);
- const f=$('form',modal);f.dataset.state=state;f.dataset.rid=rid;estimate()
+ const f=$('form',modal);f.dataset.state=state;f.dataset.rid=rid;updateHandoff(f);estimate()
 }
 function shift(start,h){
  const t=new Date(start+'Z');if(!Number.isFinite(t.valueOf()))return '';
@@ -425,18 +428,17 @@ async function estimate(){
  }catch(e){if(counter===n&&$('#estimate'))$('#estimate').textContent=e.message}
 }
 const stateActions={quote:{order:'Transformer en commande',booked:'Réserver'},order:{booked:'Réserver',active:'Démarrer'},booked:{active:'Démarrer la location'}};
-function documentBody(j,bill){
+function documentBody(j){
  const c=data.config;
  return `<div class="paper"><div class="paperhead"><div>${brandLogo(c)}<h2>${esc(c.company)}</h2><small>${esc(c.address)}</small></div><div>${status(j)}<small>L-${j.id}</small></div></div>
  ${admin?'<h3>'+esc(client(j).name)+'</h3><p>'+esc(client(j).address)+'</p>':''}
  ${j.sale?'':summary([['Début',local(j.start).replace('T',' ')],['Retour prévu',local(j.end).replace('T',' ')],...(j.returned?[['Retour réel',local(j.returned).replace('T',' ')]]:[])])}
- <h3>${bill?'Détail du contrat':'Équipements'}</h3>
+ <h3>Équipements</h3>
  ${j.lines.map(l=>`<div class="orderline">${pic(l)}<span>${l.qty} × ${esc(l.name)}<small>${esc(l.sku)}</small></span><b>${money(l.amount)}</b></div>`).join('')}
  ${summary([...j.extensions.map(e=>['Prolongation · '+(e.kind==='day'?'1 journée':'½ journée'),money(e.net)]),...(j.late?[['Retard · '+j.hours+' h à '+j.percent+' %',money(j.late)]]:[]),['Sous-total',money(j.net)],['Taxes ('+j.tax+' %)',money(j.total-j.net)],['Total du contrat',money(j.total)]])}
  <h3>Paiements</h3>${j.payments.length?summary(j.payments.map(p=>[date(p.at,true)+' · '+p.method+' · '+p.ref,money(p.amount)])):empty('Aucun paiement enregistré.')}
  ${summary([['Solde du contrat',money(balance(j))]])}${financeRows(j)}
  ${j.bills.length?'<h3>Factures</h3>'+j.bills.map(b=>`<button class="bill" data-op="bill" data-arg="${j.id}:${b.number}">${esc(b.number)} · ${date(b.at)} · ${esc(b.title)}<b>${money(b.amount)}</b></button>`).join(''):''}
- ${bill?'<div class="invoice">'+summary([['Facture',bill.number],['Émise le',day(bill.at)],[bill.title,money(bill.amount)],['Taxes incluses',money(bill.amount-Math.round(bill.amount/(1+j.tax/100)))],['Montant de cette facture',money(bill.amount)]])+'</div>':''}
  </div>`
 }
 function showJob(id){
@@ -449,11 +451,11 @@ function showJob(id){
  if(enabled)actions+=btn(st==='quote'?'Envoyer la soumission':j.payable&&canSend?'Envoyer le lien de paiement':'Préparer l’avis','send',id,'send')+btn('Vue client','portal',id,'eye')+
    (j.payable?primary('Copier le lien de paiement','copy',id,'external-link'):btn(j.sale&&['simulation','sandbox'].includes(j.gateway?.env)?'Copier le lien de test':'Copier le lien','copy',id,'external-link'));
  actions+=financeButtons(j)+btn('Imprimer','print','','printer');
- if(['active','booked','order'].includes(st))actions+=btn('Livraison','dispatch',id,'truck');
+ if(['active','booked','order'].includes(st))actions+=btn('Livraison ou ramassage','dispatch',id,'truck');
  if(['quote','order','booked','sale'].includes(st)&&!paidAny(j))actions+=btn('Annuler le dossier','cancel',id,'x','danger');
  if(enabled)actions+=btn('Renouveler le lien','rotate',id,'rotate-ccw');
  if(j.pending)actions=btn('Vérifier le paiement','verifyAdmin',id,'refresh-cw')+btn('Annuler le lien en attente','cancelPay',id,'x')+btn('Vue client','portal',id,'eye');
- show(data.labels[st]+' · L-'+id,`<p>${tag(modes[j.gateway?.env||'simulation'],j.gateway?.env==='production'?'red':'blue')}</p><div class="actions">${actions}</div><p class="hint">${esc([data.types[client(j).type],j.note,j.delivery,j.driver,j.response,j.pending?'Paiement à vérifier dans la vue client':''].filter(Boolean).join(' · '))}</p>`+documentBody(j))
+ show(data.labels[st]+' · L-'+id,`<p>${tag(modes[j.gateway?.env||'simulation'],j.gateway?.env==='production'?'red':'blue')}</p><div class="actions">${actions}</div><p class="hint">${esc([data.types[client(j).type],j.note,handoffText(j),j.driver,j.response,j.pending?'Paiement à vérifier dans la vue client':''].filter(Boolean).join(' · '))}</p>`+documentBody(j))
 }
 function paidAny(j){return billed(j)||totalPaid(j)||heldAmount(j)}
 function confirmBox(title,body,op,id,label='Confirmer'){
@@ -479,9 +481,10 @@ function cards(){
 }
 function inquiry(){
  if(!selection.size){toast('Sélectionnez au moins un équipement.');return}
- show('Demande d’information',form('inquiry','<p>'+[...selection].map(id=>esc(data.products[id].name)).join(' · ')+'</p><p class="hint">'+(data.mode==='production'?'':'Démo · Utilisez des coordonnées fictives. ')+'Aucune réservation ne sera créée.</p>'+
- fields(input('Nom ou entreprise','name','','text','required')+input('Courriel','email','','email','required')+input('Téléphone','phone','','tel')+input('Ville ou chantier','address'))+
- '<label>Votre demande<textarea name="body" required maxlength="600"></textarea></label><label class="check"><input type="checkbox" name="watch"> M’aviser de la disponibilité</label><label class="check"><input type="checkbox" required name="consent"> J’accepte la création de ma fiche pour le suivi de cette demande.</label><input hidden name="website" autocomplete="off">','Envoyer la demande'))
+ show('Demande d’information',form('inquiry','<p>'+[...selection].map(id=>esc(data.products[id].name)).join(' · ')+'</p><p class="hint">'+(demo?'Démo · Utilisez des coordonnées fictives. ':'')+'Aucune réservation ne sera créée.</p>'+
+  fields(input('Nom ou entreprise','name','','text','required maxlength="100" autocomplete="name"')+input('Courriel','email','','email','required maxlength="150" autocomplete="email"')+input('Téléphone (facultatif)','phone','','tel','maxlength="24" autocomplete="tel"'))+scheduleInquiry()+
+ '<label>Votre demande<textarea name="body" required maxlength="600"></textarea></label><label class="check"><input type="checkbox" name="watch"> M’aviser de la disponibilité</label><label class="check"><input type="checkbox" required name="consent"> J’accepte la création de ma fiche pour le suivi de cette demande.</label><input hidden name="website" autocomplete="off">','Envoyer la demande'),true);
+ updateHandoff($('form',modal))
 }
 function csv(type){
  const columns=['Code','Nom','Catégorie','Quantité','Demi-journée','Jour','Semaine','28 jours','Prix vente','Stock vente','Détails'];
@@ -561,6 +564,7 @@ async function handle(op,arg,el){
  case 'reviewLine':reviewLine(arg);break;
  case 'reviewList':reviewList();break;
  case 'reviewPage':review.page=Number(arg);reviewResults();$('#reviewResults').scrollIntoView({block:'start'});break;
+ case 'inboxSettings':case 'inboxTest':case 'invoiceProfile':serviceDialog(op);break;
  case 'channels':await loadChannels(arg);break;
  case 'channelBack':showChannels();break;
  case 'testChannel':case 'editChannel':case 'twilio':case 'removeTwilio':case 'receivedChannel':case 'delegateChannels':channelDialog(op,arg);break;
@@ -627,7 +631,8 @@ async function handle(op,arg,el){
  case 'job':showJob(id);break;
  case 'bill':{
     const j=admin?job(id):data.job;
-    show('Facture '+key,btn('Imprimer / PDF','print','','printer')+documentBody(j,j.bills.find(b=>b.number===key)));break}
+    await openInvoice(j,key);break}
+ case 'invoicePDF':await exportInvoice();break;
  case 'chooseBill':show('Créer une facture','<p>Sélectionnez le contrat à facturer.</p>'+listing(jobs.filter(j=>['booked','sale','active','done'].includes(j.state)&&j.total>billed(j))),true);break;
  case 'move':await save('move',{id,dest:key},reopen);break;
  case 'cancel':confirmBox('Annuler L-'+id,'Le stock sera libéré.','move',id+':cancel','Annuler le dossier');break;
@@ -647,7 +652,9 @@ async function handle(op,arg,el){
  case 'rotate':confirmBox('Nouveau lien privé','Le lien précédent cessera de fonctionner.','doRotate',id);break;
  case 'doRotate':await save('rotate',{id},reopen);break;
  case 'payment':show('Saisir un paiement',form('payment',amount('Montant reçu ($)','value',balance(job(id))/100)+select('Mode','method',{'Comptant':'Comptant','Virement':'Virement','Terminal externe':'Terminal externe'})+'<p class="hint">Inscription d’un paiement reçu séparément. Aucun débit.</p>','Inscrire au dossier',id));break;
- case 'dispatch':show('Livraison et ramassage',form('dispatch',input('Adresse ou instructions','delivery',job(id).delivery)+input('Camion et chauffeur','driver',job(id).driver),'Enregistrer',id));break;
+ case 'dispatch':{
+   show('Livraison ou ramassage',form('dispatch',handoffFields(job(id)),'Enregistrer',id));
+   const f=$('form',modal);f.dataset.customer=job(id).cid;updateHandoff(f);break}
  case 'portal':window.open(link(job(id)),'_blank','noopener');break;
  case 'copy':try{await navigator.clipboard.writeText(link(job(id)));toast('Lien privé copié')}catch{show('Lien privé',input('Lien du dossier','url',link(job(id)),'text','readonly'))}break;
  case 'export':csv(arg);break;
@@ -683,8 +690,12 @@ document.addEventListener('input',e=>{
  if(e.target.id==='search'){query=e.target.value;draw()}
  if(e.target.id==='catalogSearch'){query=e.target.value;cards()}
 });
-modal.addEventListener('close',()=>{if(!modal.open){review=null;modal.replaceChildren()}});
-modal.addEventListener('change',e=>{if(e.target.closest('[data-task="create"]'))estimate()});
+modal.addEventListener('close',()=>{if(!modal.open){review=null;currentInvoice=null;modal.replaceChildren()}});
+modal.addEventListener('input',e=>{if(['street','city','province','postal'].includes(e.target.name))updateHandoff(e.target.form)});
+modal.addEventListener('change',e=>{
+ if(['cid','handoff','destination','period'].includes(e.target.name))updateHandoff(e.target.form);
+ if(e.target.closest('[data-task="create"]')&&['pid','qty','start','end'].includes(e.target.name))estimate()
+});
 document.addEventListener('submit',async e=>{
  e.preventDefault();const f=e.target, a=f.dataset.task,id=f.dataset.id;
  const obj=Object.fromEntries(new FormData(f));
@@ -707,6 +718,10 @@ document.addEventListener('submit',async e=>{
      await save(a,{image});return
    }
    if(a?.startsWith('channel.')){
+     if(a==='channel.invoiceProfile'){
+       if(obj.image.size>1048576)throw Error('Choisissez un logo de 1 Mo maximum.');
+       obj.image=obj.image.size?await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(fr.result.split(',')[1]);fr.onerror=rej;fr.readAsDataURL(obj.image)}):''
+     }
      await loadChannels(channelTarget,a.slice(8),{...obj,channel:id});return
    }
    if(a==='invite'||a==='password'){
@@ -744,8 +759,9 @@ document.addEventListener('submit',async e=>{
    if(a==='create'){let o=readOrder();o.cid=o.cid.slice(1);o.paymentMode=data.mode;await save(a,o,r=>showJob(r.id));return}
    if(a==='newCustomer'){await save('customer',obj,r=>newJob(returnView.state,r.id,returnView.rid,returnView));return}
    if(a==='inquiry'){
+     if(!selection.size)throw Error("Sélectionnez au moins un équipement.");
       obj.pids=[...selection];obj.source=new URLSearchParams(location.search).get('utm_source')?.slice(0,90)||'Catalogue';
-      await save(a,obj,()=>{selection.clear();renderPublic();show('Demande enregistrée','<p>Votre demande a été transmise à l’équipe de démonstration. Aucun outil n’a été réservé.</p>'+btn('Retour au catalogue','close'))});return
+      await save(a,obj,()=>{selection.clear();renderPublic();show('Demande enregistrée','<p>Votre demande est enregistrée. Aucun outil n’a été réservé.</p>'+btn('Retour au catalogue','close'))});return
    }
    await save(a,{...obj,id},['payment','dispatch','deposit','refund','refundCheck'].includes(a)?()=>showJob(id):null)
  }catch(err){error(err)}

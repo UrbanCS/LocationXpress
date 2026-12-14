@@ -53,13 +53,18 @@ function action(array &$s,string $a,array $in,bool $admin,array $settings):array
         $pids=array_unique(array_map('intval',(array)($in['pids']??[])));
         check($pids && count($pids)<=30,'Sélectionnez les produits.');
         foreach ($pids as $pid) check(isset($s['products'][$pid]) && $s['products'][$pid]['stock']>0,'Produit inconnu.');
-        $c=customer($in,true);
+        $address=implode(', ',[field($in,'street',90,true),field($in,'city',50,true),
+            field($in,'province',35,true).' '.mb_strtoupper(field($in,'postal',15,true))]);
+        $c=customer(['address'=>$address]+$in,true);
+        $period=requestPeriod($in,$now);
+        $dispatch=handoff(['driver'=>'']+$in,$c);
+        unset($dispatch['driver']);
         // Never update or disclose an existing customer on an unverified public request.
         $cid=nextId($s['customers']); $s['customers'][$cid]=$c+compact('cid')+['id'=>$cid,'lead'=>true];
         $id=nextId($s['requests']); $pids=array_values($pids);
-        $s['requests'][$id]=compact('id','cid','pids')+['at'=>$now,'body'=>field($in,'body',600,true),
+        $s['requests'][$id]=compact('id','cid','pids')+$period+$dispatch+['address'=>$address,'at'=>$now,'body'=>field($in,'body',600,true),
           'watch'=>!empty($in['watch']),'ready'=>false,'handled'=>false,'source'=>field($in,'source',90)];
-        return ['notice'=>'Demande enregistrée.'];
+        return ['notice'=>'Demande enregistrée.','requestId'=>$id];
     }
     if ($admin) {
         switch($a) {
@@ -185,8 +190,7 @@ function action(array &$s,string $a,array $in,bool $admin,array $settings):array
             settle($s,$j,$p,$method,'R-'.bin2hex(random_bytes(4)));
             break;
         case 'dispatch':
-            $j['delivery']=field($in,'delivery',200);
-            $j['driver']=field($in,'driver',80);
+            $j=array_replace($j,handoff($in,$s['customers'][$j['cid']],true));
             break;
         case 'rotate':
             $j['token']=token(); break;
@@ -201,6 +205,7 @@ function present(array $s,bool $admin,array $in,array $settings):array {
     $gateway=$settings['gateway']??null;
     $mode=$gateway?->mode()??'simulation';
     $out=['now'=>$s['now'],'config'=>$s['config'],'mode'=>$mode,'square'=>PAYMENT_LABELS[$mode],'version'=>$s['version']];
+    if (!empty($settings['invoiceProfile'])) $out['invoiceProfile']=$settings['invoiceProfile'];
     foreach ($s['products'] as $pid=>$p) {
         $p['free']=available($s,$pid,$s['now'],$s['now']+1);
         if ($admin) $s['products'][$pid]=$p;
@@ -242,7 +247,16 @@ function present(array $s,bool $admin,array $in,array $settings):array {
             try {$out['options'][]=paymentRequest($s,$j,$kind);} catch (\DomainException) {}
         }
         publicFinance($j,false);
-        unset($j['note'],$j['driver'],$j['delivery'],$j['token'],$j['cid'],$j['gateway']);
+        // Only the requested invoice on a valid private link gets its billing address.
+        foreach ($j['bills'] as &$bill) {
+            if (($in['invoice']??null)===$bill['number']) {
+                $out['invoiceParty']=$bill['party']??invoiceParty($s,$j);
+                if (!isset($j['handoff'])) $out['invoiceParty']['delivery']='';
+            }
+            unset($bill['party']);
+        }
+        unset($bill);
+        unset($j['note'],$j['driver'],$j['delivery'],$j['destination'],$j['token'],$j['cid'],$j['gateway']);
         $j['pending']=$j['pending']?['url'=>$j['pending']['url']]:null;
         $out['job']=$j; $out['labels']=LABEL;
     }

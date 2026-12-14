@@ -1,7 +1,7 @@
 <?php
 namespace LX;
 require_once __DIR__.'/access.php';
-const LX_VERSION='1.6.3';
+const LX_VERSION='1.7.0';
 
 function inviteCookie(string $value,bool $local=false):void {
     setcookie($local?'LXActivation':'__Host-LXActivation',$value,['path'=>'/','httponly'=>true,'samesite'=>'Lax',
@@ -79,6 +79,9 @@ function serve(string $dir,string $root,bool $admin,string $csrf,string $user,bo
             if ($area==='demo') {
                 require_once __DIR__.'/demo.php';
                 $payload=runDemo($_SESSION,$a,$in,$admin,time());
+                if (isset($payload['data']) && is_file($dir.'/demo-letterhead.json')) {
+                    $payload['data']['invoiceProfile']=json_decode(file_get_contents($dir.'/demo-letterhead.json'),true);
+                }
             } elseif (str_starts_with($a,'backup.')) {
                 check($joomlaManager,'Maintenance réservée à Joomla.');
                 $op=substr($a,7);
@@ -148,6 +151,8 @@ function serve(string $dir,string $root,bool $admin,string $csrf,string $user,bo
 <link rel="stylesheet" href="<?=$assets?>style.css?v=<?=$version?>">
 <script defer src="<?=$assets?>operations.js?v=<?=$version?>"></script>
 <script defer src="<?=$assets?>review.js?v=<?=$version?>"></script>
+<script defer src="<?=$assets?>fulfillment.js?v=<?=$version?>"></script>
+<script defer src="<?=$assets?>invoice.js?v=<?=$version?>"></script>
 <script defer src="<?=$assets?>app.js?v=<?=$version?>"></script></head>
 <body data-company="<?=$company?>" data-area="<?=$area?>" data-root="<?=htmlspecialchars($root,ENT_QUOTES)?>" data-admin="<?=$admin?'1':'0'?>" data-token="<?=htmlspecialchars($csrf,ENT_QUOTES)?>" data-user="<?=htmlspecialchars($user,ENT_QUOTES)?>">
 <div id="app"><p class="loading">Chargement de LocationXpress…</p></div>

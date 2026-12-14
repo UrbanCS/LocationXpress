@@ -44,7 +44,7 @@ function portal(string $dir,bool $demo,bool $local=false):void {
         }
     }
     if ($demo) {
-        serve('','/',!isset($_GET['catalogue']),$csrf,'Démo',false,'','demo');
+        serve($dir,'/',!isset($_GET['catalogue']),$csrf,'Démo',false,'','demo');
         return;
     }
     if ($member) {

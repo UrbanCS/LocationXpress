@@ -18,7 +18,7 @@ function snapshot(string $base):array {
         check(isset($s['config'],$s['products'],$s['jobs'],$s['customers'],$s['version']),'Espace incomplet, sauvegarde interrompue.');
         $states[$tenant]=$s;
         foreach (['Square','Channels'] as $vault) (new Vault($dir,$vault))->read();
-        foreach (['square.key','square.bin','channels.key','channels.bin','settings.php'] as $name)
+        foreach (['square.key','square.bin','channels.key','channels.bin','settings.php','demo-letterhead.json'] as $name)
             if (is_file($dir.'/'.$name)) $files[$tenant][$name]=base64_encode(file_get_contents($dir.'/'.$name));
     }
     foreach ($states['staff']['people'] as $p)
@@ -118,7 +118,7 @@ function recoverCopy(string $base,string $name,string $dest):void {
         if ($dir!==$dest && !mkdir($dir,0700,true)) throw new \RuntimeException('Restauration interrompue.');
         persist($dir,$dir.'/data.json',$s);
         foreach ($copy['files'][$tenant]??[] as $file=>$bytes) {
-            check(in_array($file,['square.key','square.bin','channels.key','channels.bin','settings.php'],true),'Fichier inattendu.');
+            check(in_array($file,['square.key','square.bin','channels.key','channels.bin','settings.php','demo-letterhead.json'],true),'Fichier inattendu.');
             privateWrite($dir.'/'.$file,base64_decode($bytes,true));
         }
     }

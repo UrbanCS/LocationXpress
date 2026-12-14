@@ -11,6 +11,7 @@ const DELIVERY_SENDER='locationxpress@locationxpress.ca';
 function channelSettings(array $legacy,array $channels):array {
     if (!$channels) return $legacy;
     $legacy['delivery_site']=DELIVERY_ORIGIN;
+    if (!empty($channels['invoiceProfile'])) $legacy['invoiceProfile']=$channels['invoiceProfile'];
     foreach (['email','sms'] as $key) {
         if (!isset($channels[$key])) continue;
         $c=$channels[$key];
@@ -34,7 +35,31 @@ function channelInfo(array $channels,array $settings,int $now):array {
             'reminders'=>deliveryMode($settings,$key)==='client' && ($settings['reminders_'.$key]??true)
         ];
     }
+    $info['inbox']=$channels['inbox']??['email'=>'','enabled'=>false];
+    $info['invoiceProfile']=$channels['invoiceProfile']??null;
+    $info['inboxTest']=$channels['inboxTest']??0;
     return $info;
+}
+
+// Staff alerts never include any public form content, personal data or session links.
+function inquiryAlert(array $settings,array $channels,string $company,?int $request=null):void {
+    $destination=$channels['inbox']??[];
+    check(!empty($destination['enabled']) && filter_var($destination['email']??'',FILTER_VALIDATE_EMAIL),'Activez une adresse valide pour les demandes.');
+    $reference=$request===null?'TEST-001':(string)$request;
+    $title=($request===null?'[TEST] ':'').'LocationXpress - Nouvelle demande nº '.$reference;
+    $body="Espace · ".$company."\nDemande nº ".$reference."\n";
+    $body.=$request===null?'Essai fictif. Aucune demande à traiter.':'Ouvrez la rubrique Demandes dans votre espace de gestion pour la consulter.';
+    unset($settings['brand']);
+    transmit(['mail_from'=>DELIVERY_SENDER]+$settings,'email',$destination['email'],$title,$body);
+}
+function invoiceProfile(array $input,array $previous):array {
+    $profile=['company'=>field($input,'company',80,true),'address'=>field($input,'address',180,true),
+        'phone'=>field($input,'phone',32,true),'email'=>field($input,'email',150,true)];
+    check(filter_var($profile['email'],FILTER_VALIDATE_EMAIL),'Courriel de facturation invalide.');
+    $tmp=['config'=>$previous];
+    if (!empty($input['remove']) || !empty($input['image'])) applyBrand($tmp,$input);
+    if (!empty($tmp['config']['logo'])) $profile['logo']=$tmp['config']['logo'];
+    return $profile;
 }
 
 // Called under the same workspace lock as cron. A diagnostic message never
@@ -47,7 +72,22 @@ function manageChannels(Vault $vault,array $channels,string $op,array $input,arr
     $site=rtrim($ctx['site']??'','/');
     check(in_array($site,[DELIVERY_ORIGIN,'https://www.locationxpress.ca'],true),'Utilisez le site HTTPS de LocationXpress.');
     $channels['revision']=token();
-    if ($op==='delegate') {
+    if ($op==='inbox') {
+        check($root,'Destinataire réservé à Joomla.');
+        $email=field($input,'email',150);
+        $enabled=!empty($input['enabled']);
+        check((!$enabled && $email==='') || filter_var($email,FILTER_VALIDATE_EMAIL),'Inscrivez une adresse de réception valide.');
+        if (($channels['inbox']['email']??'')!==$email) unset($channels['inboxTest']);
+        $channels['inbox']=compact('email','enabled');
+    } elseif ($op==='inboxTest') {
+        check($root && ($channels['inboxAttempt']??0)<=$now-60,'Test réservé à Joomla. Attendez une minute entre les essais.');
+        $channels['inboxAttempt']=$now;
+        $vault->write($channels);
+        inquiryAlert($settings,$channels,$settings['brand']['company']);
+        $channels['inboxTest']=$now;
+    } elseif ($op==='invoiceProfile') {
+        $channels['invoiceProfile']=invoiceProfile($input,$channels['invoiceProfile']??[]);
+    } elseif ($op==='delegate') {
         check($root && !empty($ctx['company']),'Gestion réservée à Joomla.');
         $channels['delegated']=!empty($input['enabled']);
     } else {

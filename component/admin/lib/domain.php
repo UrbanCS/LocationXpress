@@ -114,6 +114,42 @@ function calculate(array &$j):void {
 function gross(array $j,int $net):int {return $net+(int)round($net*$j['tax']/100);}
 function paid(array $j):int {return array_sum(array_column($j['payments'],'amount'));}
 function billed(array $j):int {return array_sum(array_column($j['bills'],'amount'));}
+function handoff(array $in,array $client,bool $legacy=false):array {
+    // Preserve legacy orders that used a single free-text dispatch field.
+    if ($legacy && !isset($in['handoff'])) {
+        $delivery=field($in,'delivery',200);
+        return ['handoff'=>$delivery!==''?'delivery':'pickup','destination'=>$delivery!==''?'other':'',
+            'delivery'=>$delivery,'driver'=>field($in,'driver',80)];
+    }
+    $mode=field($in,'handoff',12,true);
+    check(in_array($mode,['pickup','delivery'],true),'Choisissez la livraison ou le ramassage.');
+    if ($mode==='pickup') return ['handoff'=>'pickup','destination'=>'','delivery'=>'','driver'=>''];
+    $choice=field($in,'destination',12,true);
+    check(in_array($choice,['customer','other'],true),'Choisissez une adresse de livraison.');
+    $address=$choice==='customer'?field($client,'address',200):field($in,'delivery',200);
+    check($address!=='','Indiquez une adresse de livraison ou complétez la fiche client.');
+    return ['handoff'=>'delivery','destination'=>$choice,'delivery'=>$address,'driver'=>field($in,'driver',80)];
+}
+function requestPeriod(array $in,int $now):array {
+    $date=field($in,'pickupDate',10,true);
+    $time=field($in,'pickupTime',5,true);
+    $start=stamp($date.'T'.$time);
+    check($start>=$now-59,'Choisissez une date et une heure à venir.');
+    $period=field($in,'period',10,true);
+    $days=match ($period) {
+        'half'=>0,'day'=>1,'week'=>7,'month'=>28,
+        'custom'=>countUnits($in['days']??0,1),
+        default=>throw new \DomainException('Choisissez la durée de location.')
+    };
+    $end=$days?after($start,$days):$start+14400;
+    duration($start,$end);
+    return compact('start','end')+['duration'=>$days?($days.' jour'.($days>1?'s':'')):'Demi-journée (4 h)'];
+}
+function invoiceParty(array $s,array $j):array {
+    $c=$s['customers'][$j['cid']];
+    return ['name'=>$c['name'],'address'=>$c['address'],'handoff'=>$j['handoff']??($j['delivery']?'delivery':'pickup'),
+        'delivery'=>$j['delivery']??''];
+}
 function addJob(array &$s,array $in,bool $sample=false,array $binding=['env'=>'simulation']):int {
     $cid=(int)($in['cid']??0); $state=field($in,'state');
     check(isset($s['customers'][$cid]) && in_array($state,['quote','order','booked','active','sale'],true),'Sélectionnez le client et le type de document.');
@@ -124,6 +160,7 @@ function addJob(array &$s,array $in,bool $sample=false,array $binding=['env'=>'s
         check($end>$s['now'],'Le retour doit être à venir.');
         check($state!=='active' || $start<=$s['now']+60,'Pour un départ futur, choisissez Réservation.');
     }
+    $dispatch=handoff($in,$s['customers'][$cid],true);
     $lines=[]; $raw=$in['lines']??[];
     check(is_array($raw) && count($raw)>0 && count($raw)<=50,'Choisissez de 1 à 50 produits.');
     foreach ($raw as $item) {
@@ -135,8 +172,8 @@ function addJob(array &$s,array $in,bool $sample=false,array $binding=['env'=>'s
         $lines[$pid]=compact('pid','qty')+array_intersect_key($p,array_flip(['sku','name','cat','pic','half','day','week','month','price']));
     }
     $id=max(1001,nextId($s['jobs'])); $lines=array_values($lines);
-    $j=compact('id','state','cid','lines','start','end','sale')+['baseEnd'=>$end,'late'=>0,
-        'note'=>field($in,'note',500),'delivery'=>field($in,'delivery',200),'driver'=>field($in,'driver',80),
+    $j=compact('id','state','cid','lines','start','end','sale')+$dispatch+['baseEnd'=>$end,'late'=>0,
+        'note'=>field($in,'note',500),
         'tax'=>$s['config']['tax'],'percent'=>$s['config']['percent'],'token'=>token(),'response'=>'',
         'payments'=>[],'bills'=>[],'extensions'=>[],'reminders'=>0,'pending'=>null,'created'=>$s['now']];
     calculate($j);
@@ -161,7 +198,7 @@ function notify(array &$s,int $id,string $subject,bool $reminder=false):void {
 }
 function invoice(array &$s,array &$j,int $amount,string $title):void {
     if ($amount<=0) return;
-    $j['bills'][]=['number'=>'F-'.(++$s['serial']),'at'=>$s['now'],'title'=>$title,'amount'=>$amount];
+    $j['bills'][]=['number'=>'F-'.(++$s['serial']),'at'=>$s['now'],'title'=>$title,'amount'=>$amount,'party'=>invoiceParty($s,$j)];
     notify($s,$j['id'],$title);
 }
 function tick(array &$s):void {

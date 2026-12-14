@@ -1,4 +1,6 @@
 /dist/
+/output/pdf/
+demo-letterhead.json
 /.local/
 /node_modules/
 *.log

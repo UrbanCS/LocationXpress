@@ -308,3 +308,35 @@ article .btn{margin-top:auto}
 .countProof{margin-top:16px;color:var(--sub);font-size:13px}
 .countProof summary{cursor:pointer}
 @media(max-width:650px){.countStats,.countDetail{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Remise et facturation */
+.handoff{border:1px solid var(--line);padding:12px 15px;border-radius:12px;margin:0 0 15px}
+.handoff legend{font-weight:700;padding:0 5px}
+.handoffOptions{display:flex;gap:9px;flex-wrap:wrap}
+.handoffOptions label:not(.search){margin:0;display:flex;flex-direction:row;align-items:center;gap:8px;flex:1 1 180px;border-radius:8px;border:1px solid #ced6e0;padding:10px;cursor:pointer}
+.handoffOptions input{width:17px;margin:0;accent-color:#c24702}
+.handoffOptions label:has(:checked){border-color:#ee741d;background:#fff6ed;color:#863703}
+.deliveryOptions{padding-top:14px}
+.clientAddress,.flowHint{padding:10px 12px;background:#f3f6f9;border-radius:8px;overflow-wrap:anywhere;font-size:13px;margin-bottom:10px}
+form [hidden]{display:none!important}
+.invoiceSheet{margin:20px auto 0;border-top:4px solid var(--ink);position:relative;overflow-wrap:anywhere}
+.invoiceSheet::before{content:"";position:absolute;width:9%;height:4px;top:-4px;background:var(--orange)}
+.invoiceHeader,.invoiceParties{display:grid;grid-template-columns:1fr 1fr;gap:22px;padding:18px 0}
+.invoiceHeader>div:last-child{text-align:right}
+.invoiceSheet .companylogo{width:130px;max-height:58px}
+.invoiceParties{background:var(--pale);padding:15px;border-radius:8px}
+.invoiceParties strong,.invoiceParties span{display:block;margin-top:4px}
+.invoiceParties small{text-transform:uppercase;letter-spacing:.06em;font-size:11px;font-weight:700}
+.invoiceSheet h3{border-bottom:2px solid var(--ink);padding-bottom:10px}
+.invoiceSheet .orderline .pic{width:54px}
+.invoiceSum{max-width:355px;margin-left:auto;break-inside:avoid}
+.invoiceSum dl>div:last-child{background:var(--ink);color:white;padding:13px;border-left:4px solid var(--orange)}
+.invoiceSum dl>div:last-child dt{color:white}
+.invoiceSum p{text-align:right;color:var(--sub)}
+@media screen and (max-width:580px){.invoiceHeader,.invoiceParties{grid-template-columns:1fr;gap:10px}.invoiceHeader>div:last-child{text-align:left}}
+@media print{
+ dialog[open].wide{width:100%;max-width:100%}
+ dialog:has(.invoiceSheet) .dialoghead{display:none}
+ dialog:has(.invoiceSheet) .dialogbody{padding:0}
+ .invoiceSheet{margin:0;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ .invoiceHeader,.invoiceParties{break-inside:avoid}
+}

@@ -43,7 +43,7 @@ const eventNames={'review.import':'Import de l’inventaire privé','review.chec
  settings:'Tarification et entreprise',invoice:'Facture',payment:'Paiement',refund:'Remboursement',refundStart:'Demande à Square',refundCheck:'Suivi du remboursement',
  branding:'Logo',deposit:'Dépôt de garantie',checkout:'Paiement en ligne',move:'État du contrat',return:'Retour',dispatch:'Livraison',rotate:'Lien renouvelé',
  send:'Avis',confirm:'Réponse client',inquiry:'Demande publique',handle:'Suivi de demande',verify:'Vérification',cancelLink:'Annulation du paiement'};
-const fieldNames={state:'état',payments:'paiements',refunds:'remboursements',deposits:'dépôts',bills:'factures',lines:'articles',start:'début',end:'retour',consent:'consentement',phone:'téléphone',type:'type',email:'courriel',channel:'canal',name:'nom',address:'adresse',note:'note',reminders:'rappels',stock:'stock',price:'prix',saleStock:'stock de vente',percent:'retard',tax:'taxe',company:'entreprise',logo:'logo',service:'entretien',response:'réponse',delivery:'livraison',driver:'chauffeur'};
+const fieldNames={state:'état',payments:'paiements',refunds:'remboursements',deposits:'dépôts',bills:'factures',lines:'articles',start:'début',end:'retour',consent:'consentement',phone:'téléphone',type:'type',email:'courriel',channel:'canal',name:'nom',address:'adresse',note:'note',reminders:'rappels',stock:'stock',price:'prix',saleStock:'stock de vente',percent:'retard',tax:'taxe',company:'entreprise',logo:'logo',service:'entretien',response:'réponse',handoff:'mode de remise',destination:'lieu de livraison',delivery:'livraison',driver:'chauffeur'};
 function auditDialog(){
  const events=[...(data.events||[])].reverse();
  const rows=events.map(e=>{

@@ -19,11 +19,37 @@ $session=run($dir,'read',[],true,$t)['data'];
 $version=$session['version'];
 ok(count($session['jobs'])===118,'données de présentation');
 $inq=['name'=>'Client test','email'=>'fictif@example.invalid','pids'=>[1,2],'body'=>'Disponibilité','consent'=>true];
+$inq+=['street'=>'123 rue Test','city'=>'Ottawa','province'=>'ON','postal'=>'K1A 0B1','pickupDate'=>'2026-12-15',
+    'pickupTime'=>'08:30','period'=>'half','handoff'=>'delivery','destination'=>'customer'];
+fails(fn()=>run($dir,'inquiry',['postal'=>'']+$inq,false,$t),'adresse incomplète refusée');
+fails(fn()=>run($dir,'inquiry',['pickupDate'=>'2026-12-12']+$inq,false,$t),'départ passé refusé');
+fails(fn()=>run($dir,'inquiry',['period'=>'custom','days'=>0]+$inq,false,$t),'durée invalide refusée');
+fails(fn()=>run($dir,'inquiry',['destination'=>'other']+$inq,false,$t),'adresse de chantier obligatoire');
 $res=run($dir,'inquiry',$inq,false,$t);
 ok(!isset($res['data']['customers']),'demande sans divulguer la clientèle');
 fails(fn()=>run($dir,'settings',['version'=>$version],true,$t),'rejet d’une modification périmée');
 $s=run($dir,'read',[],true,$t)['data'];
 ok(count($s['customers'])===11 && count($s['requests'][1]['pids'])===2,'fiche et demande multiproduit');
+$lead=$s['requests'][1];
+ok($lead['address']==='123 rue Test, Ottawa, ON K1A 0B1' && $lead['delivery']===$lead['address'] &&
+   $lead['start']===stamp('2026-12-15T08:30') && $lead['end']===$lead['start']+14400,'adresse et période transmises sans réservation');
+ok(LX\requestPeriod(['period'=>'month']+$inq,$t)['end']===stamp('2027-01-12T08:30'),'demande de 28 jours');
+ok(LX\requestPeriod(['period'=>'custom','days'=>3]+$inq,$t)['end']===stamp('2026-12-18T08:30'),'demande de durée libre');
+$sample=$s;
+$dispatch=['cid'=>11,'state'=>'booked','start'=>'2027-01-20T09:00','end'=>'2027-01-21T09:00','lines'=>[['pid'=>1,'qty'=>1]],
+    'handoff'=>'delivery','destination'=>'customer','delivery'=>'Adresse ignorée'];
+$testId=addJob($sample,$dispatch);
+ok($sample['jobs'][$testId]['delivery']===$lead['address'],'adresse de fiche résolue côté serveur');
+action($sample,'dispatch',['id'=>$testId,'destination'=>'other','delivery'=>'Chantier test','driver'=>'Camion A']+$dispatch,true,[]);
+action($sample,'invoice',['id'=>$testId],true,[]);
+$ref=$sample['jobs'][$testId];$bill=$ref['bills'][0];
+action($sample,'dispatch',['id'=>$testId,'handoff'=>'pickup']+$dispatch,true,[]);
+ok($sample['jobs'][$testId]['delivery']==='' && $sample['jobs'][$testId]['driver']==='' && $bill['party']['delivery']==='Chantier test','ramassage sans adresse résiduelle et adresse figée sur la facture');
+$clientLink=['id'=>$testId,'token'=>$ref['token']];
+$private=present($sample,false,$clientLink,[]);
+ok(!str_contains(json_encode($private),'Chantier test') && !isset($private['job']['bills'][0]['party']),'aucune adresse dans la réponse ordinaire du portail');
+$receipt=present($sample,false,['invoice'=>$bill['number']]+$clientLink,[]);
+ok($receipt['invoiceParty']['address']===$lead['address'] && $receipt['invoiceParty']['delivery']==='Chantier test' && !isset($receipt['invoiceParty']['driver']),'facture du lien privé limitée au destinataire et à la remise');
 $version=$s['version'];
 $csv="Code;Nom;Catégorie;Quantité;Jour\r\nO-1;Outil;Levage;1;100,50\r\n";
 $f=fn($csv)=>run($dir,'import',['file'=>base64_encode($csv),'version'=>$version],true,$t);

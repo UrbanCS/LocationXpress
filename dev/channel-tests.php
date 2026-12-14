@@ -103,6 +103,29 @@ try {
     $fail=false;
     configure('save','sms');configure('remove','sms');
     ok(!configure('info')['sms']['configured'] && work()['data']['deliveryModes']['email']==='client','retrait de Twilio indépendant des courriels');
+    blocked(fn()=>configure('inbox','email',['email'=>'noreply@example.invalid','enabled'=>true],$owner),'pas de réacheminement des demandes par le personnel');
+    blocked(fn()=>configure('inbox','email',['email'=>'invalide','enabled'=>true]),'adresse des demandes validée');
+    $inbox='catalogue@example.invalid';
+    $before=count($out);
+    configure('inbox','email',['email'=>$inbox,'enabled'=>true]);
+    ok(count($out)===$before,'aucun courriel à la configuration');
+    configure('inboxTest');
+    ok(count($out)===$before+1 && $out[$before][1]===$inbox && str_contains($out[$before][2],'TEST-001'),'un avis fictif, sans inscription au registre');
+    blocked(fn()=>configure('inboxTest'),'double essai refusé');
+    $form=['name'=>'Client anonyme','email'=>'internaute@example.invalid','pids'=>[1],'body'=>'Demande sensible','consent'=>true,
+        'pickupDate'=>date('Y-m-d',$t+172800),'pickupTime'=>'12:00','period'=>'day','handoff'=>'pickup','street'=>'123 rue Privée','city'=>'Ottawa','province'=>'ON','postal'=>'K1A 0B1'];
+    $res=run($path,'inquiry',$form,false,$t);
+    ok(!str_contains(json_encode($res),$inbox) && !isset($res['result']['requestId']),'destinataire et numéro exclus de la réponse publique');
+    $msg=end($out);
+    ok(count($out)===$before+2 && $msg[1]===$inbox && str_contains($msg[2],'Test') && str_contains($msg[2],'nº 1') &&
+        !str_contains($msg[2],'sensible') && !str_contains($msg[2],'Privée') && !str_contains($msg[2],'internaute'),'avis unique sans contenu ni coordonnées de la demande');
+    $fail=true;
+    run($path,'inquiry',$form,false,$t);
+    $fail=false;
+    ok(work()['data']['requests'][2]['notice']==='Échec de transmission','demande conservée si le courriel échoue');
+    $header=['company'=>'Essai','address'=>'Ottawa','phone'=>'613-555-0100','email'=>'test@example.invalid'];
+    configure('invoiceProfile','email',$header);
+    ok(work()['data']['invoiceProfile']===$header && work()['data']['config']['company']==='Test','en-tête personnalisé sans toucher à l’identité de l’espace');
     configure('delegate');
     blocked(fn()=>configure('info','sms',[],$owner),'retrait immédiat du droit de gestion des avis');
     ok(!is_file($base.'/channels.bin') && !str_contains(json_encode(work()),$auth),'aucune propagation au site principal ou aux dossiers');

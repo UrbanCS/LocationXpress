@@ -85,6 +85,10 @@ function run(string $dir,string $a,array $in,bool $admin,?int $time=null,array $
             $previous=loadState($base,$tenant,$path);
             $settings['brand']=$previous['config']??[];
             $info=manageChannels($vault,$channels,substr($a,9),$in,$settings,$ctx,$now);
+            if ($a==='channels.invoiceProfile' && $tenant==='main') {
+                // The isolated demo can read only this public letterhead, never the communications vault.
+                privateWrite($base.'/demo-letterhead.json',json_encode($info['invoiceProfile'],JSON_THROW_ON_ERROR));
+            }
             $info['cron']=is_file($dir.'/cron.ok')?filemtime($dir.'/cron.ok'):0;
             $info['sales']=$square->mode();
             if ($a!=='channels.info' && (is_file($path) || generation($base)!=='')) {
@@ -147,9 +151,18 @@ function run(string $dir,string $a,array $in,bool $admin,?int $time=null,array $
                 $s['messages'][$key]['status']='Transmission à vérifier';
             }
             saveState($base,$tenant,$path,$s,$stored);
-            if ($keys) {
+            $requestId=$a==='inquiry'?($result['requestId']??0):0;
+            $alert=$requestId && !empty($channels['inbox']['enabled']);
+            unset($result['requestId']);
+            if ($keys || $alert) {
                 $queued=$s;
-                deliver($s,$settings,$keys);
+                if ($keys) deliver($s,$settings,$keys);
+                if ($alert) {
+                    try {
+                        inquiryAlert($settings,$channels,$s['config']['company'],$requestId);
+                        $s['requests'][$requestId]['notice']='Transmis au service';
+                    } catch (\Throwable) {$s['requests'][$requestId]['notice']='Échec de transmission';}
+                }
                 saveState($base,$tenant,$path,$s,$queued);
             }
         }
