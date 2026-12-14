@@ -8,6 +8,13 @@ if (str_starts_with($_SERVER['REQUEST_URI'],'/media/com_locationxpress/')) {
     readfile($file); exit;
 }
 require_once dirname(__DIR__).'/component/admin/lib/http.php';
+$storage=getenv('LX_PREVIEW_DATA')?:dirname(__DIR__).'/.local';
+$route=parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH);
+if (in_array($route,['/gestion/','/gestion/demo/'],true)) {
+    require_once dirname(__DIR__).'/component/admin/lib/portal.php';
+    LX\portal($storage,str_ends_with($route,'demo/'),true);
+    exit;
+}
 session_start();
 $_SESSION['lx']??=bin2hex(random_bytes(24));
-LX\serve(dirname(__DIR__).'/.local','/',str_starts_with($_SERVER['REQUEST_URI'],'/administrator/'), $_SESSION['lx'],'Administrateur',true,'http://127.0.0.1:8912/');
+LX\serve($storage,'/',str_starts_with($_SERVER['REQUEST_URI'],'/administrator/'), $_SESSION['lx'],'Administrateur',true,'http://127.0.0.1:8912/');

@@ -1,16 +1,26 @@
 <?php
 namespace LX;
-require_once __DIR__.'/store.php';
+require_once __DIR__.'/access.php';
+const LX_VERSION='1.2.1';
 
-function serve(string $dir,string $root,bool $admin,string $csrf,string $user,bool $manager=false,string $site=''):void {
+function inviteCookie(string $value,bool $local=false):void {
+    setcookie($local?'LXActivation':'__Host-LXActivation',$value,['path'=>'/','httponly'=>true,'samesite'=>'Lax',
+        'secure'=>!$local,'expires'=>$value===''?1:time()+86400]);
+}
+
+function privateHeaders():void {
     ini_set('display_errors','0');
     header('Cache-Control: private, no-store, max-age=0');
     header('Referrer-Policy: no-referrer');
     header('X-Content-Type-Options: nosniff');
     header('X-Robots-Tag: noindex, nofollow');
     header("Content-Security-Policy: default-src 'self'; frame-ancestors 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'");
+}
+
+function serve(string $dir,string $root,bool $admin,string $csrf,string $user,bool $manager=false,string $site='',string $area='joomla'):void {
+    privateHeaders();
     $ctx=['site'=>$site,'manager'=>$admin && $manager,'session'=>hash('sha256',$csrf)];
-    $route=$_GET['lx']??'';
+    $route=$area==='joomla'?($_GET['lx']??''):'';
     if ($route==='oauth' && $admin && $_SERVER['REQUEST_METHOD']==='GET') {
         $status='failed';
         try {$status=run($dir,'_oauth',$_GET,true,null,$ctx);}
@@ -34,12 +44,36 @@ function serve(string $dir,string $root,bool $admin,string $csrf,string $user,bo
     if ($_SERVER['REQUEST_METHOD']==='POST') {
         header('Content-Type: application/json; charset=utf-8');
         try {
-            check(hash_equals($csrf,$_SERVER['HTTP_X_LX_TOKEN']??''),'Session expirée. Actualisez la page.');
-            check(($_SERVER['CONTENT_LENGTH']??0)<7500000,'Fichier trop volumineux.');
-            $in=json_decode(file_get_contents('php://input'),true,20,JSON_THROW_ON_ERROR);
+            if (!hash_equals($csrf,$_SERVER['HTTP_X_LX_TOKEN']??'')) {
+                http_response_code(401);echo json_encode(['error'=>'Session expirée. Actualisez la page.']);return;
+            }
+            $max=$area==='demo'?160000:7500000;
+            check(($_SERVER['CONTENT_LENGTH']??0)<$max,'Fichier trop volumineux.');
+            $raw=file_get_contents('php://input',false,null,0,$max);
+            check(strlen($raw)<$max,'Fichier trop volumineux.');
+            $in=json_decode($raw,true,20,JSON_THROW_ON_ERROR);
+            check(is_array($in),'Requête invalide.');
             $a=field($in,'action',30,true);
             check($a!=='tick' && !str_starts_with($a,'_'),'Action privée.');
-            echo json_encode(run($dir,$a,$in,$admin,null,$ctx),JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
+            if ($area==='demo') {
+                require_once __DIR__.'/demo.php';
+                $payload=runDemo($_SESSION,$a,$in,$admin,time());
+            } elseif (str_starts_with($a,'access.')) {
+                $result=staffAdmin($dir,substr($a,7),$in,$area==='joomla' && $ctx['manager'],time());
+                if (isset($result['code']) && !empty($in['here'])) {
+                    inviteCookie($result['login'].'.'.$result['code'],PHP_SAPI==='cli-server');
+                    unset($result['code']);
+                }
+                $payload=['result'=>$result];
+            } elseif ($area==='staff' && $a==='password') {
+                $updated=staffAuthenticate($dir,'password',['login'=>$_SESSION['login']]+$in,time(),$_SERVER['REMOTE_ADDR'],$_SESSION);
+                if (!session_regenerate_id(true)) throw new \RuntimeException('Session indisponible.');
+                $_SESSION=$updated;
+                $payload=['result'=>[]];
+            } else {
+                $payload=run($dir,$a,$in,$admin,null,$ctx);
+            }
+            echo json_encode($payload,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
         } catch (\DomainException $e) {
             http_response_code(422); echo json_encode(['error'=>$e->getMessage()]);
         } catch (\Throwable $e) {
@@ -49,8 +83,8 @@ function serve(string $dir,string $root,bool $admin,string $csrf,string $user,bo
         return;
     }
     $assets=htmlspecialchars($root.'media/com_locationxpress/',ENT_QUOTES);
-    $title=$admin?'Gestion des locations':'Catalogue d’équipement';
-    $version='1.1.0';
+    $title=($area==='demo'?'Démo · ':'').($admin?'Gestion des locations':'Catalogue d’équipement');
+    $version=LX_VERSION;
     header('Content-Type: text/html; charset=utf-8');
     ?>
 <!doctype html>
@@ -58,7 +92,7 @@ function serve(string $dir,string $root,bool $admin,string $csrf,string $user,bo
 <title><?=$title?> · LocationXpress</title>
 <link rel="stylesheet" href="<?=$assets?>style.css?v=<?=$version?>">
 <script defer src="<?=$assets?>app.js?v=<?=$version?>"></script></head>
-<body data-root="<?=htmlspecialchars($root,ENT_QUOTES)?>" data-admin="<?=$admin?'1':'0'?>" data-token="<?=htmlspecialchars($csrf,ENT_QUOTES)?>" data-user="<?=htmlspecialchars($user,ENT_QUOTES)?>">
+<body data-area="<?=$area?>" data-root="<?=htmlspecialchars($root,ENT_QUOTES)?>" data-admin="<?=$admin?'1':'0'?>" data-token="<?=htmlspecialchars($csrf,ENT_QUOTES)?>" data-user="<?=htmlspecialchars($user,ENT_QUOTES)?>">
 <div id="app"><p class="loading">Chargement de LocationXpress…</p></div>
 <dialog id="dialog"></dialog><div id="toast" role="status" aria-live="polite"></div>
 </body></html>

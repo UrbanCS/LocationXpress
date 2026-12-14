@@ -1,0 +1,117 @@
+<?php
+namespace LX;
+require_once __DIR__.'/store.php';
+
+// Stored outside the document root, separate from rental data and Square credentials.
+function accessRegistry(string $dir,callable $work):array {
+    if (!is_dir($dir) && !@mkdir($dir,0700,true) && !is_dir($dir)) throw new \RuntimeException('Stockage indisponible.');
+    $lock=fopen($dir.'/access.lock','c');
+    if (!$lock || !flock($lock,LOCK_EX)) throw new \RuntimeException('Verrou indisponible.');
+    try {
+        $path=$dir.'/access.json';
+        $db=is_file($path)?json_decode(file_get_contents($path),true,12,JSON_THROW_ON_ERROR):['people'=>[],'limits'=>[]];
+        $before=$db;
+        try {return $work($db);}
+        finally {if ($db!==$before) persist($dir,$path,$db);}
+    } finally {flock($lock,LOCK_UN);fclose($lock);}
+}
+
+function staffId(array $in):string {
+    $id=strtolower(field($in,'login',40,true));
+    check(preg_match('/^[a-z][a-z0-9._-]{2,39}$/D',$id),'Utilisez 3 à 40 caractères. Commencez par une lettre, sans accents ni espaces.');
+    return $id;
+}
+
+function staffAdmin(string $dir,string $action,array $in,bool $authorized,int $now):array {
+    check($authorized,'Accès réservé au super utilisateur.');
+    return accessRegistry($dir,function (&$db) use($action,$in,$now) {
+        $out=[];
+        if ($action!=='list') {
+            $login=staffId($in);
+            $person=$db['people'][$login]??null;
+            if ($action==='invite') {
+                check(!$person || ($in['revision']??null)===$person['revision'],'Cet identifiant existe déjà. Actualisez la liste.');
+                check($person || count($db['people'])<100,'Limite de comptes atteinte.');
+                $code=bin2hex(random_bytes(16));
+                $person??=['login'=>$login,'name'=>field($in,'name',60,true),'password'=>null,'auth'=>null];
+                $person['invitation']=hash('sha256',$code);
+                $person['until']=$now+86400;
+                $out=compact('login','code');
+            } elseif ($action==='disable') {
+                check($person && ($in['revision']??null)===$person['revision'],'Actualisez la liste des accès.');
+                $person['auth']=$person['password']=$person['invitation']=null;
+                $person['until']=0;
+            } else throw new \DomainException('Opération inconnue.');
+            $person['revision']=token();
+            $db['people'][$login]=$person;
+        }
+        $out['people']=[];
+        foreach ($db['people'] as $p) {
+            $out['people'][]=array_intersect_key($p,array_flip(['name','login','revision','until']))+
+                ['active'=>!empty($p['password'])];
+        }
+        return $out;
+    });
+}
+
+function staffSession(string $dir,array $session,int $now):array {
+    if (empty($session['login']) || empty($session['auth']) || $session['seen']+1800<=$now || $session['start']+43200<=$now) return [];
+    return accessRegistry($dir,function (&$db) use($session) {
+        $p=$db['people'][$session['login']]??null;
+        if (!$p || !$p['auth'] || !hash_equals($p['auth'],$session['auth'])) return [];
+        return ['login'=>$p['login'],'name'=>$p['name']];
+    });
+}
+
+function staffAuthenticate(string $dir,string $action,array $in,int $now,string $ip,array $session=[]):array {
+    $login=staffId($in);
+    check(in_array($action,['login','activate','password'],true),'Opération inconnue.');
+    $password=$in['password']??'';
+    check(is_string($password) && !str_contains($password,"\0") && strlen($password)<=72,'Mot de passe invalide ou trop long.');
+    if ($action!=='login') {
+        check(mb_strlen(trim($password))>=12,'Choisissez au moins 12 caractères.');
+        check($password===($in['repeat']??null),'Les deux mots de passe doivent être identiques.');
+    }
+    $snapshot=accessRegistry($dir,function (&$db) use($login,$now,$ip) {
+        $p=$db['people'][$login]??null;
+        $limits=&$db['limits'];
+        $limits=array_filter($limits,fn($l)=>$l['until']>$now);
+        $keys=[hash('sha256',$ip)=>30,hash('sha256',$ip.'|'.$login)=>8];
+        foreach ($keys as $k=>$max) {
+            check(($limits[$k]['count']??0)<$max,'Trop de tentatives. Réessayez dans 15 minutes.');
+        }
+        foreach ($keys as $k=>$max) {
+            $limits[$k]??=['count'=>0,'until'=>$now+900];
+            $limits[$k]['count']++;
+        }
+        return ['record'=>$p,'keys'=>array_keys($keys)];
+    });
+    // Verify outside the exclusive lock. Recheck the revision before committing.
+    $p=$snapshot['record'];
+    if ($action==='activate') {
+        $code=field($in,'code',64,true);
+        check($p && $p['until']>$now && hash_equals($p['invitation'],hash('sha256',$code)),
+            'Code d’activation invalide ou expiré. Demandez un nouveau code au responsable.');
+    } else {
+        if ($action==='password') {
+            check($p && ($session['login']??null)===$login && $p['auth'] && $p['auth']===($session['auth']??null),'Session expirée.');
+        }
+        $candidate=$action==='login'?$password:($in['current']??'');
+        $dummy='$2y$12$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2uheWG/igi.';
+        check(is_string($candidate) && strlen($candidate)<=72 && !str_contains($candidate,"\0") &&
+            password_verify($candidate,$p['password']??$dummy) && !empty($p['password']),'Identifiant ou mot de passe incorrect.');
+    }
+    if ($action!=='login') {
+        $p['password']=password_hash($password,PASSWORD_BCRYPT,['cost'=>12]);
+        $p['auth']=token();
+        $p['invitation']=null;
+        $p['until']=0;
+    }
+    return accessRegistry($dir,function (&$db) use($snapshot,$login,$p,$action,$now) {
+        check($db['people'][$login]['revision']===$p['revision'],'Cet accès a changé. Recommencez.');
+        if ($action!=='login') $db['people'][$login]=['revision'=>token()]+$p;
+        foreach ($snapshot['keys'] as $key) if (isset($db['limits'][$key])) $db['limits'][$key]['count']--;
+        unset($db['limits'][$snapshot['keys'][1]]);
+        return ['login'=>$login,'auth'=>$p['auth'],'start'=>$now,'seen'=>$now,'csrf'=>token()];
+    });
+}

@@ -254,7 +254,30 @@ article .btn{margin-top:auto}
 .btn[disabled]{cursor:default;opacity:.58}
 .square summary{cursor:pointer;font-weight:600;margin-top:16px;color:#a94b0e}
 .square a,.dialogbody .hint a{text-decoration:underline}
+.login{background:radial-gradient(ellipse at top,#2a3a51,#151e2c 72%);min-height:100vh;min-height:100svh;display:grid;place-items:center;padding:26px 0}
+.login main{width:min(432px,94%);gap:22px;padding:0 8px}
+.login .logo{display:flex;align-items:center;gap:12px;margin:0 auto;text-align:left;font-size:22px}
+.login .logo svg{margin:0}
+.login .card{padding:clamp(21px,5vw,35px);border:0;box-shadow:0 17px 50px #03091533}
+.login h1{font-size:25px}
+.login p{color:var(--sub);margin:6px 0 22px}
+.login input{font-size:16px;padding:12px}
+.login input[readonly]{background:var(--pale)}
+.login .primary{width:100%;font-size:15px;min-height:47px;margin-top:22px}
+.loginlink{color:#a64000;text-decoration:underline;text-underline-offset:3px;font-weight:600}
+.login .loginlink,.login details{display:block;text-align:center;font-size:13px;margin-top:17px}
+.login details{color:var(--sub);margin-top:11px}
+.login summary{cursor:pointer}
+.login details p{margin:12px 0 0}
+.trydemo,.demobar,.accessrow{display:flex;align-items:center;gap:10px}
+.trydemo{color:white;justify-content:center;font-weight:600;margin:0 auto}
+.trydemo svg{color:#ff9b33}
+.trydemo:hover{text-decoration:underline}
+.demobar{justify-content:space-between;font-size:13px;padding:5px var(--gap);background:#fff0d7;color:#7c3706;border-bottom:1px solid #ffe1bd}
+.demobar .btn{background:none;min-height:30px;padding:3px 5px}
+.accessrow{justify-content:space-between;border-top:1px solid var(--line);padding:12px 0;flex-wrap:wrap;overflow-wrap:anywhere}
 @media print{
+ .demobar{display:none}
  body,.publichead{background:white;color:black}
  body:has(dialog[open]) #app,.actions,.ib,.btn,aside,header,.hint,.publichead,#toast{display:none!important}
  dialog[open]{position:static;max-width:none;max-height:none;width:100%;overflow:visible;box-shadow:none}

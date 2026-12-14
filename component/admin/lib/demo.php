@@ -1,0 +1,27 @@
+<?php
+namespace LX;
+require_once __DIR__.'/store.php';
+
+// Entirely session-scoped. Never open the shared store, settings or a payment gateway.
+function runDemo(array &$session,string $a,array $in,bool $admin,int $now):array {
+    check(!str_starts_with($a,'square.') && !str_starts_with($a,'_') && $a!=='tick','Opération indisponible en démonstration.');
+    if ($a==='import') {
+        $file=$in['file']??'';
+        check(is_string($file) && strlen($file)<=135000 && !str_starts_with((string)base64_decode($file,true),'PK'),
+            'Pour la démo, choisissez un CSV de 100 Ko maximum.');
+    }
+    $s=$session['demo']??seed($now);
+    $s['now']=$now;
+    $readonly=in_array($a,['read','availability','verify'],true);
+    if ($admin && !$readonly) check((int)($in['version']??0)===$s['version'],'Données modifiées. Actualisez la page.');
+    tick($s);
+    $result=action($s,$a,$in,$admin,[]);
+    if ($a==='availability') return $result;
+    if (!$readonly) {tick($s); $s['version']++;}
+    foreach ($s['messages'] as &$message) if ($message['status']==='En attente') $message['status']='Simulé';
+    unset($message);
+    check(count($s['products'])<=250 && strlen(serialize($s))<1000000,'Espace de démonstration plein. Réinitialisez la démo depuis Mon espace.');
+    $response=['result'=>$result,'data'=>present($s,$admin,$in,[])];
+    $session['demo']=$s;
+    return $response;
+}

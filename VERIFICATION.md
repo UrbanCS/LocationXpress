@@ -1,8 +1,8 @@
 # Vérification de la démo LocationXpress
 
-**13 décembre 2026 · Joomla · Version 1.1.0**
+**13 décembre 2026 · Joomla · Version 1.2.1**
 
-[Tableau de bord](https://locationxpress.ca/administrator/index.php?option=com_locationxpress) · [Catalogue public](https://locationxpress.ca/index.php?option=com_locationxpress) · [Paiements](https://locationxpress.ca/administrator/index.php?option=com_locationxpress#paiements)
+[Gestion](https://locationxpress.ca/gestion/) · [Démo sans compte](https://locationxpress.ca/gestion/demo/) · [Accès du personnel](https://locationxpress.ca/administrator/index.php?option=com_locationxpress#acces) · [Catalogue public](https://locationxpress.ca/index.php?option=com_locationxpress) · [Paiements](https://locationxpress.ca/administrator/index.php?option=com_locationxpress#paiements)
 
 La démo est installée. Le compte Square du client n’est pas connecté. Les courriels, les SMS et les paiements sont simulés sur ce site. Aucun envoi au client ni débit bancaire n’a été effectué pendant ces contrôles.
 
@@ -10,7 +10,9 @@ La démo est installée. Le compte Square du client n’est pas connecté. Les c
 
 | Exigence | État | Vérification et limite |
 | --- | --- | --- |
-| Import de l’inventaire | Fonctionnel en démo | CSV et XLSX, lecture des quantités et tarifs, détection de doublons et annulation du lot en cas d’erreur. Aucun export du client fourni. |
+| Accès du personnel | Déployé | Connexion autonome, invitations à usage unique, modification de mot de passe, expiration et désactivation. Clés Square et gestion des comptes réservées à Joomla. |
+| Démo sans compte | Déployée | Le menu DEMONSTRATION ouvre un tableau de bord isolé. Deux sessions distinctes testées en ligne. Le catalogue principal reste séparé. |
+| Import de l’inventaire | Fonctionnel en démo | CSV et XLSX au comptoir, CSV de test dans la démo publique, lecture des quantités et tarifs, détection de doublons et annulation du lot en cas d’erreur. Aucun export du client fourni. |
 | Commande client | Fonctionnel en démo | Conversion soumission → commande → réservation testée. |
 | Demi-journée, journée, mois de 28 jours | Fonctionnel en démo | Raccourcis 4 h, 1 jour, 7 jours, 28 jours. Deux cycles successifs testés sans double facture. |
 | Confirmation au client | Partiel | Le système prépare le message lors de la réservation. Il sait traiter courriel, SMS ou les deux. Aucun service d’envoi réel validé. |
@@ -36,6 +38,6 @@ La démo est installée. Le compte Square du client n’est pas connecté. Les c
 
 ## Preuves reproductibles
 
-Les commandes `php dev/tests.php` et `php dev/square-tests.php` exécutent respectivement 42 et 36 contrôles sur des données temporaires. Les appels au fournisseur de paiement sont simulés localement. Les essais incluent la signature des notifications, le refus d’un montant différent, une notification en double, les délais de paiement et l’isolement des contrats de démonstration.
+Les commandes `php dev/tests.php`, `php dev/square-tests.php` et `node dev/portal-tests.mjs` exécutent respectivement 42, 36 et 31 contrôles sur des données temporaires. La suite du portail lance un serveur local et teste notamment la connexion, la révocation, la protection des formulaires et les données fictives de la démo. Les appels au fournisseur de paiement sont simulés localement. Les essais incluent la signature des notifications, le refus d’un montant différent, une notification en double, les délais de paiement et l’isolement des contrats de démonstration.
 
 La feuille de route de la rencontre évoque aussi des intégrations comptables, GPS, marketing et un portail complet par client. Elles ne figurent pas parmi les fonctions livrées dans cette phase. Le lien individuel est limité au dossier concerné.

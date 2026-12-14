@@ -14,4 +14,8 @@ foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator('component
 }
 $zip->close();
 $stage->close();
+$portal=new ZipArchive();
+$portal->open('dist/lx-gestion-120.zip', ZipArchive::CREATE | ZipArchive::OVERWRITE);
+foreach (['gestion/index.php','gestion/demo/index.php'] as $file) $portal->addFile('standalone/'.$file,$file);
+$portal->close();
 echo filesize('dist/com_locationxpress.zip')." bytes\n";

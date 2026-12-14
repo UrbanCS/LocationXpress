@@ -1,7 +1,8 @@
 'use strict';
 const $ = (s,r=document)=>r.querySelector(s), $$=(s,r=document)=>Array.from(r.querySelectorAll(s));
-const {root,admin:flag,token:csrf,user}=document.body.dataset, admin=flag==='1';
-const publicURL=root+'index.php?option=com_locationxpress', endpoint=admin?root+'administrator/index.php?option=com_locationxpress':publicURL;
+const {root,admin:flag,token:csrf,user,area}=document.body.dataset, admin=flag==='1',demo=area==='demo',staff=area==='staff';
+const publicURL=demo?root+'gestion/demo/?catalogue':root+'index.php?option=com_locationxpress';
+const endpoint=!admin?publicURL:demo?root+'gestion/demo/':staff?root+'gestion/':root+'administrator/index.php?option=com_locationxpress';
 const media=root+'media/com_locationxpress/', app=$('#app'), modal=$('#dialog');
 const values=o=>Object.values(o||{}), esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fold=v=>String(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
@@ -24,8 +25,15 @@ const link=j=>location.origin+publicURL+'#dossier/'+j.id+'/'+j.token;
 const job=id=>data.jobs[id], customer=id=>data.customers[id], client=j=>customer(j.cid);
 function toast(text){clearTimeout(timer);$('#toast').textContent=text;$('#toast').classList.add('visible');timer=setTimeout(()=>$('#toast').classList.remove('visible'),4500)}
 function error(e){let box=$('.error',modal);if(modal.open&&box){box.textContent=e.message;box.scrollIntoView({block:'nearest'})}else toast(e.message)}
+let expiry;
+function scheduleLock(){
+ if(!staff)return;
+ clearTimeout(expiry);expiry=setTimeout(()=>location.reload(),1801*1000)
+}
 async function call(action,input={}){
  const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','X-LX-Token':csrf},body:JSON.stringify({version:data?.version,...input,...portal(),action})});
+ if((staff||demo)&&response.status===401){location.reload();throw Error('Session expirée.')}
+ scheduleLock();
  if(!response.headers.get('content-type')?.includes('application/json'))throw Error('Session expirée. Reconnectez-vous et actualisez la page.');
  const payload=await response.json();if(payload.error)throw Error(payload.error);return payload
 }
@@ -61,7 +69,8 @@ function render(){
  <div class="main"><header>${ib('Menu','menu','menu')}<h1>Système de location <span>d’outils</span></h1>
  <label class="search">${icon('search')}<input id="search" placeholder="Rechercher un client, un outil, une location…" aria-label="Recherche globale" value="${esc(query)}"></label>
  <div class="bell">${ib('Alertes','alerts','bell')}<b>${alerts().filter(x=>x[0]).length}</b></div>
- <button class="account" data-op="profile"><i>${icon('user',20)}</i><strong>${esc(user||'Administrateur')}</strong>${icon('chevron-down',15)}</button></header>
+ <button class="account" aria-label="Mon espace · ${esc(user||'Administrateur')}" data-op="profile"><i>${icon('user',20)}</i><strong>${esc(user||'Administrateur')}</strong>${icon('chevron-down',15)}</button></header>
+ ${demo?'<div class="demobar"><div><b>Démo</b> · Données fictives, paiements et envois simulés</div>'+btn('Quitter','logout','','x')+'</div>':''}
  <main id="content"></main></div>`;
  draw()
 }
@@ -140,6 +149,7 @@ const channels={simulation:'Simulation',test:'Destination de test',client:'Clien
 const modes={simulation:'Simulation',production:'Paiements réels',sandbox:'Square Sandbox',paused:'Paiements suspendus'};
 function squarePanel(){
  const cfg=data.payments;
+ if(demo)return section('Paiements','wallet',tag('Simulation','blue')+'<p>Les paiements sont simulés dans cette démo. Aucun compte Square n’est connecté.</p>');
  if(!cfg)return section('Paiements','wallet',tag(data.square,'blue')+'<p class="hint">La configuration Square est réservée aux super utilisateurs Joomla.</p>');
  const k=squareEnv,x=cfg[k],live=k==='production',enabled=data.mode===k;
  const current=x.connected?(x.location?(enabled?'Actif':'Établissement choisi'):'Compte connecté'):(x.configured?'Prêt à connecter':'À configurer');
@@ -253,7 +263,7 @@ function draw(){
  section('Activité sur 30 jours','file-text',summary([['Factures émises',invoices30.length],['Montant facturé',money(sum(invoices30,'amount'))],['Paiements enregistrés',money(sum(rec,'amount'))],['Demandes reçues',requests.filter(r=>r.at>=data.now-30*86400).length]]));break}
  case 'settings':{
  const c=data.config;
- html=toolbar('Paramètres')+squarePanel()+section('Entreprise et tarification','settings',form('settings',fields(input('Entreprise','company',c.company,'text','required')+input('Adresse','address',c.address)+amount('Taxe (%)','tax',c.tax)+amount('Retard par heure commencée (% du jour)','percent',c.percent))+
+ html=toolbar('Paramètres')+squarePanel()+staffPanel()+section('Entreprise et tarification','settings',form('settings',fields(input('Entreprise','company',c.company,'text','required')+input('Adresse','address',c.address)+amount('Taxe (%)','tax',c.tax)+amount('Retard par heure commencée (% du jour)','percent',c.percent))+
  '<p class="hint">Les nouveaux contrats utilisent ces taux. Une demi-journée dure 4 h, une journée 24 h et un mois 28 jours. L’heure locale est celle de Toronto.</p>'))+
  section('Services','messages-square',summary([['Paiement en ligne',data.square],['Courriel',channels[data.deliveryModes.email]],['SMS',channels[data.deliveryModes.sms]],['Rappels de retour','5 h, puis 1 h avant le retour'],['Boutique publique','Désactivée · vente par lien privé']]));
  break}
@@ -376,7 +386,7 @@ function confirmBox(title,body,op,id,label='Confirmer'){
 }
 function renderPublic(){
  const j=data.job;
- app.innerHTML=`<div class="public"><div class="publichead"><div><a href="${root}" aria-label="Retour au site">${logo}</a><span>${esc(data.config.company)} · ${data.mode==='production'?'Location et vente':'Démonstration'}</span>${j?btn('Imprimer','print','','printer'):btn('Ma demande ('+selection.size+')','inquiry','','clipboard-list','primary')}</div></div><main id="catalog"></main></div>`;
+ app.innerHTML=`<div class="public"><div class="publichead"><div><a href="${demo?endpoint.split('?')[0]:root}" aria-label="Retour au site">${logo}</a><span>${esc(data.config.company)} · ${data.mode==='production'?'Location et vente':'Démonstration'}</span>${j?btn('Imprimer','print','','printer'):btn('Ma demande ('+selection.size+')','inquiry','','clipboard-list','primary')}</div></div><main id="catalog"></main></div>`;
  const box=$('#catalog');
  if(j){
    const buttons=j.pending?`<a class="btn primary" href="${esc(j.pending.url)}">Reprendre le paiement</a>${btn('Vérifier le paiement Square','verify',j.id,'refresh-cw')}`:values(data.options).map(o=>btn(({day:'Prolonger de 1 jour',half:'Prolonger de 4 h',balance:'Payer le solde'})[o.kind]+' · '+money(o.amount),'checkout',o.kind,'wallet',o.kind==='balance'?'primary':'')).join('');
@@ -405,11 +415,69 @@ function csv(type){
  const text=rows.map(r=>r.map(x=>'"'+String(x).replace(/^(\s*[=+@-])/,"'$1").replaceAll('"','""')+'"').join(';')).join('\r\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+text],{type:'text/csv;charset=utf-8'}));a.download='LocationXpress-'+type+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)
 }
+function profile(){
+ let options=btn('Paramètres','page','settings','settings')+btn('Actualiser les données','refresh','','refresh-cw');
+ if(staff)options+=btn('Changer mon mot de passe','pw')+btn('Se déconnecter','logout','','','dark');
+ else if(demo)options+=btn('Réinitialiser la démo','resetDemo','','refresh-cw')+btn('Quitter la démo','logout');
+ else options+='<a class="btn" href="'+root+'administrator/index.php">Retour à Joomla</a>';
+ show('Mon espace','<p>'+esc(user)+'</p><div class="actions">'+options+'</div>')
+}
+function postPortal(task){
+ const form=document.createElement('form');form.method='post';form.action=endpoint;
+ for(const [name,value] of Object.entries({portalAction:task,csrf})){
+    const input=document.createElement('input');input.type='hidden';input.name=name;input.value=value;form.append(input)
+ }
+ document.body.append(form);form.submit()
+}
+function staffPanel(){
+ if(!data.payments||area!=='joomla')return '';
+ return section('Accès du personnel','users','<p>Chaque membre de l’équipe utilise son propre identifiant sur <a class="loginlink" href="'+root+'gestion/" target="_blank" rel="noopener">/gestion/</a>.</p>'+
+ '<div class="actions">'+primary('Gérer les accès','accounts','','users')+'<a class="btn" target="_blank" rel="noopener" href="'+root+'gestion/demo/">Ouvrir la démo</a></div>')
+}
+let peopleAccess=[];
+async function accounts(result){
+ peopleAccess=(result||(await call('access.list')).result).people;
+ let list=peopleAccess.map(p=>{
+   const waiting=p.until*1000>Date.now();
+   return '<div class="accessrow"><div><b>'+esc(p.name)+'</b> · '+esc(p.login)+' '+tag(p.active?'Actif':waiting?'À activer':'Inactif',p.active?'green':waiting?'yellow':'')+
+     (waiting?'<small>Code valide jusqu’au '+date(p.until,true)+'</small>':'')+'</div><div class="actions">'+btn('Nouveau code','reinvite',p.login)+
+     (p.active||waiting?btn('Désactiver','disable',p.login,'','danger'):'')+'</div></div>'
+ }).join('');
+ show('Accès du personnel','<div class="actions">'+primary('Créer un accès','invite','','user')+'</div><p class="hint">Accès complet aux opérations de location. La gestion des accès et de la connexion Square reste réservée aux super utilisateurs Joomla.</p>'+(list||empty('Aucun accès indépendant créé.')),true)
+}
+function invite(login){
+ const p=peopleAccess.find(x=>x.login===login);
+ const details=p?'<p>'+esc(p.name)+' · '+esc(p.login)+'</p><p>Le nouveau code remplace le précédent. Le mot de passe actuel reste valide jusqu’à l’activation.</p>':
+    input('Nom affiché','name','','text','required maxlength="60" autocomplete="off"')+
+    input('Identifiant','login','','text','required minlength="3" maxlength="40" autocomplete="off" autocapitalize="none"')+
+    '<p class="hint">Commencez par une lettre. Lettres sans accent, chiffres, points, tirets et traits de soulignement acceptés.</p>';
+ show(p?'Nouveau code':'Créer un accès',form('invite',details+
+   '<label class="check"><input type="checkbox" name="here"> C’est mon accès. Choisir mon mot de passe sur cet appareil.</label>'+
+   '<p class="hint">Activation unique sous 24 h. Aucun courriel ni SMS ne sera envoyé.</p>','Préparer l’accès',login))
+}
+async function prepareAccess(obj,login){
+ const existing=peopleAccess.find(p=>p.login===login);
+ const r=await call('access.invite',{...obj,...(existing?{login,revision:existing.revision}:{})});
+ if(obj.here){location.assign(root+'gestion/');return}
+ const {code}=r.result;
+ show('Accès préparé','<p>Remettez ce code en privé à la personne autorisée. Il est affiché une seule fois et expire dans 24 h.</p>'+
+   summary([['Adresse',location.origin+root+'gestion/?activation'],['Identifiant',r.result.login]])+input('Code d’activation','code',code,'text','readonly autocomplete="off"')+btn('Terminé','accounts'))
+}
 async function handle(op,arg,el){
  const [id,key,rid]=arg.split(':'), reopen=()=>showJob(id);
  switch(op){
  case 'menu':document.body.classList.toggle(innerWidth<=1000?'menu':'folded');break;
- case 'profile':show('Mon espace','<p>'+esc(user)+'</p><div class="actions">'+btn('Paramètres','page','settings','settings')+btn('Actualiser les données','refresh','','refresh-cw')+'<a class="btn" href="'+root+'administrator/index.php">Retour à Joomla</a></div>');break;
+ case 'profile':profile();break;
+ case 'logout':postPortal('logout');break;
+ case 'resetDemo':confirmBox('Réinitialiser la démo','Les changements effectués dans la démo sur ce navigateur seront effacés.','doResetDemo','','Réinitialiser');break;
+ case 'doResetDemo':postPortal('reset');break;
+ case 'pw':show('Changer mon mot de passe',form('password',input('Mot de passe actuel','current','','password','required autocomplete="current-password"')+input('Nouveau mot de passe','password','','password','required minlength="12" maxlength="72" autocomplete="new-password"')+input('Confirmer le nouveau mot de passe','repeat','','password','required minlength="12" maxlength="72" autocomplete="new-password"')+'<p class="hint">Au moins 12 caractères, jusqu’à 72 octets. Les autres sessions seront fermées.</p>'));break;
+ case 'accounts':await accounts();break;
+ case 'invite':case 'reinvite':invite(arg);break;
+ case 'disable':confirmBox('Désactiver cet accès','Les sessions et le code de '+arg+' seront invalidés.','doDisable',arg,'Désactiver');break;
+ case 'doDisable':{
+   const p=peopleAccess.find(x=>x.login===arg);
+   await accounts((await call('access.disable',{login:arg,revision:p.revision})).result);break}
  case 'page':case 'clear':modal.close();screen(op==='page'?arg:page);break;
  case 'refresh':await save('read',{},null,'Données actualisées');break;
  case 'filter':modal.close();screen(...arg.split('/'));break;
@@ -461,8 +529,8 @@ async function handle(op,arg,el){
  case 'copy':try{await navigator.clipboard.writeText(link(job(id)));toast('Lien privé copié')}catch{show('Lien privé',input('Lien du dossier','url',link(job(id)),'text','readonly'))}break;
  case 'export':csv(arg);break;
  case 'import':show('Importer l’inventaire',form('import',
- '<p>CSV ou XLSX · 5 Mo et 2 000 lignes maximum. La première feuille doit contenir Code, Nom, Catégorie, Quantité et Jour. Un code existant met à jour le produit.</p><p class="hint">Tarifs omis · demi-journée à 75 %, semaine à 4 journées, 28 jours à 12 journées. Le stock doit couvrir les engagements.</p>'+
- btn('Modèle CSV','export','modele','download')+input('Fichier','file','','file','accept=".xlsx,.csv" required'),'Importer le fichier'));break;
+ '<p>'+(demo?'CSV de test · 100 Ko et 250 produits au total.':'CSV ou XLSX · 5 Mo et 2 000 lignes maximum.')+' La première feuille doit contenir Code, Nom, Catégorie, Quantité et Jour. Un code existant met à jour le produit.</p><p class="hint">Tarifs omis · demi-journée à 75 %, semaine à 4 journées, 28 jours à 12 journées. Le stock doit couvrir les engagements.</p>'+
+ btn('Modèle CSV','export','modele','download')+input('Fichier','file','','file',demo?'accept=".csv" required':'accept=".xlsx,.csv" required'),'Importer le fichier'));break;
  case 'cat':category=arg;renderPublic();break;
  case 'pick':selection.has(+id)?selection.delete(+id):selection.add(+id);renderPublic();break;
  case 'inquiry':inquiry();break;
@@ -489,12 +557,22 @@ document.addEventListener('input',e=>{
  if(e.target.id==='search'){query=e.target.value;draw()}
  if(e.target.id==='catalogSearch'){query=e.target.value;cards()}
 });
+modal.addEventListener('close',()=>{if(!modal.open)modal.replaceChildren()});
 modal.addEventListener('change',e=>{if(e.target.closest('[data-task="create"]'))estimate()});
 document.addEventListener('submit',async e=>{
  e.preventDefault();const f=e.target, a=f.dataset.task,id=f.dataset.id;
  const obj=Object.fromEntries(new FormData(f));
  try{
+   if(a==='invite'||a==='password'){
+     if(busy)return;busy=true;
+     try{
+       if(a==='invite')await prepareAccess(obj,id);
+       else {await call('password',obj);location.reload()}
+     } finally{busy=false}
+     return
+   }
    if(a==='import'){
+     if(demo&&obj.file.size>100000)throw Error('Choisissez un CSV de 100 Ko maximum.');
      if(obj.file.size>5000000)throw Error('Fichier trop volumineux.');
      const file=await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(fr.result.split(',')[1]);fr.onerror=rej;fr.readAsDataURL(obj.file)});
      await save(a,{file});return
@@ -517,8 +595,11 @@ async function init(){
     history.replaceState(null,'',endpoint+(/^#dossier\/\d+\/[a-f0-9]{48}$/.test(target)?target:''));
   }
   const oauth=admin&&location.hash.startsWith('#paiements');
+  const manage=admin&&area==='joomla'&&location.hash==='#acces';
+  if(manage)page='settings';
   if(oauth)page='settings';
   const r=await call('read');apply(r.data);render();
+  if(manage&&data.payments)await accounts();
   if(oauth){
     const msg={failed:'Autorisation invalide ou expirée. Relancez la connexion.',refused:'Autorisation refusée.',check:'Compte connecté. Actualisez les établissements.',connected:'Compte connecté. Choisissez votre établissement.'}[location.hash.split('/')[2]];
     if(msg)toast(msg);history.replaceState(null,'',endpoint+'#paiements');
@@ -527,6 +608,7 @@ async function init(){
   if(!admin&&data.job?.pending)await save('verify');
  }catch(e){app.innerHTML='<p class="loading">'+esc(e.message)+' <a href="'+endpoint+'">Recharger</a></p>'}
 }
+if(staff)window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 window.addEventListener('hashchange',()=>{modal.close();init()});
 window.addEventListener('focus',()=>{if(admin&&!busy&&!modal.open&&data&&!query)call('read').then(r=>{if(!busy&&!modal.open&&!query){apply(r.data);draw()}}).catch(error)});
 init();

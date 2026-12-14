@@ -1,6 +1,6 @@
 # Présenter LocationXpress en cinq minutes
 
-Ouvrir [la gestion Joomla](https://locationxpress.ca/administrator/index.php?option=com_locationxpress) et [le catalogue public](https://locationxpress.ca/index.php?option=com_locationxpress) dans deux onglets. Garder des coordonnées fictives pour toute la présentation.
+Ouvrir [la démo sans compte](https://locationxpress.ca/gestion/demo/) puis choisir **Catalogue public** dans le menu latéral. Le [catalogue de test](https://locationxpress.ca/gestion/demo/?catalogue) s’ouvre dans le même navigateur. Les demandes restent dans cette session de démonstration. Utiliser des coordonnées fictives.
 
 ## 1. Commencer au comptoir
 
@@ -16,11 +16,11 @@ Montrer les départs, les retours attendus, le matériel en entretien et le nomb
 
 ## 2. Passer du catalogue au devis
 
-Dans **Inventaire** sur le site, sélectionner la génératrice et le marteau perforateur. Ouvrir **Ma demande**, utiliser un nom fictif et une adresse comme `essai@example.invalid`, puis demander le prix pour une journée.
+Dans le catalogue de test, sélectionner la génératrice et le marteau perforateur. Ouvrir **Ma demande**, utiliser un nom fictif et une adresse comme `essai@example.invalid`, puis demander le prix pour une journée.
 
 Dans la gestion, ouvrir **Demandes** et choisir **Préparer une soumission**. Le client et les deux produits sont déjà indiqués. Enregistrer la soumission et consulter la **Vue client**. Le bouton d’envoi produit une entrée simulée dans **Communications**.
 
-Un exemple est déjà prêt. Rechercher **L-1119** ou **Atelier du Ruisseau**. Le calcul donne 95 $ + 45 $ + 18,20 $ de taxe de démonstration, soit **158,20 $**. Pour des dates futures, créer un nouveau dossier.
+Pour une journée avec ces deux outils, le calcul donne 95 $ + 45 $ + 18,20 $ de taxe de démonstration, soit **158,20 $**.
 
 ## 3. Réserver et sortir l’équipement
 
@@ -40,4 +40,4 @@ Ouvrir **Locations**, choisir le contrat et cliquer sur **Enregistrer le retour*
 
 Pour une vente, passer par **Commandes et devis → Vente**. Choisir un produit disposant d’un stock de vente et ouvrir le lien de paiement individuel. Le catalogue public reste consacré aux demandes d’information.
 
-**Limites de la démo** — Les exemples sont fictifs et les changements persistent. Les opérations de paiement, les courriels et les SMS restent simulés dans la configuration déployée. Éviter toute donnée personnelle réelle.
+**Limites de la démo** — Les modifications restent dans cette session pendant au maximum deux heures d’inactivité. **Mon espace → Réinitialiser la démo** recrée les exemples. **Quitter** efface la session de démonstration. Les opérations de paiement, les courriels et les SMS restent simulés dans la configuration déployée. Éviter toute donnée personnelle réelle.
