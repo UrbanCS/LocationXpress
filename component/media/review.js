@@ -1,6 +1,19 @@
 'use strict';
 // The private count never joins the rentable product list or an export.
 let review=null;
+function reviewRight(login){
+ const p=peopleAccess.find(x=>x.login===login);
+ const owners=peopleAccess.filter(x=>x.company&&!x.employee);
+ const assigned=owners.find(x=>x.company===p.reviewCompany);
+ const access=assigned?
+  '<p>Retirer à '+esc(login)+' l’accès au relevé de '+esc(assigned.name)+' ? Les notes et validations resteront enregistrées.</p>'+
+  '<input type="hidden" name="target" value="'+esc(assigned.login)+'">':
+  select('Inventaire privé de l’entreprise','target',{'':'Choisir une entreprise',...Object.fromEntries(owners.map(x=>[x.login,x.name+' · '+x.login]))},'','required')+
+  '<p>Ce compte pourra consulter les lignes et les coûts, ajouter des notes et valider les lignes. Son espace habituel reste inchangé.</p>'+
+  '<p class="hint">Ce droit exclut l’import, le stock actif, les dossiers du client et les réglages Square.</p>';
+ show((assigned?'Retirer le relevé · ':'Partager un relevé · ')+login,
+  form(assigned?'revokeReview':'grantReview',access,assigned?'Retirer l’accès':'Accorder l’accès au relevé',login))
+}
 const reviewFlags={gap:'Écart',negative:'Inventaire négatif',afterNegative:'« Après » négatif',missing:'Sans description',repeated:'Extension répétée'};
 function reviewTitle(){return 'Inventaire privé · '+review.company}
 function reviewSummary(r){
@@ -16,7 +29,7 @@ async function reviewCall(op,payload={}){
  try{
   const {result:r}=await call('review.'+op,{target:current.target,tenant:current.tenant,...payload});
   if(current!==review)return;
-  if(!current.target&&r.newVersion===data.version+1)data.version=r.newVersion;
+  if(company&&!current.target&&r.newVersion===data.version+1)data.version=r.newVersion;
   if(op==='preview'){
    current.file=payload.file;current.preview=r;
    show('Vérifier avant l’import · '+r.company,reviewSummary(r)+
@@ -28,7 +41,11 @@ async function reviewCall(op,payload={}){
   const preview=current.preview;
   review={target:current.target,query:current.query,filter:current.filter,page:current.page,...r};
   if(!r.rows){
-   show(reviewTitle(),'<p>Déposez le relevé de comptage Excel de 19 colonnes, de « Item » à « Après ». Il restera accessible au responsable de cette entreprise et à l’administration Joomla.</p>'+
+   if(data.reviewAccess){
+    show(reviewTitle(),'<p>Aucun relevé à vérifier pour le moment. Le responsable peut importer le fichier.</p>');
+    return
+   }
+   show(reviewTitle(),'<p>Déposez le relevé de comptage Excel de 19 colonnes, de « Item » à « Après ». Il restera accessible au responsable de cette entreprise, à l’administration Joomla et aux comptes expressément autorisés à la validation.</p>'+
     '<p class="hint">Le stock actif et le catalogue public restent inchangés.</p>'+
     form('reviewPreview',input('Relevé Excel','file','','file','accept=".xlsx" required'),'Vérifier le fichier'));
    return

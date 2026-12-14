@@ -313,7 +313,7 @@ function draw(){
  case 'clients':html=toolbar('Clients',primary('Ajouter un client','customer'))+section('Fiches clients','users',people(customers));break;
  case 'inventory':case 'service':{
    let list=products.filter(p=>(!category||p.cat===category)&&(page!=='service'||p.service));
-   html=toolbar(nav[page][0],(staff&&company&&data.payments?btn('Inventaire privé','review','','package'):'')+btn('Importer','import','','upload')+btn('Exporter','export','stock','download')+primary('Ajouter un outil','product'))+
+   html=toolbar(nav[page][0],(staff&&(data.reviewAccess||company&&data.payments)?btn('Inventaire privé','review','','package'):'')+btn('Importer','import','','upload')+btn('Exporter','export','stock','download')+primary('Ajouter un outil','product'))+
     section(category||list.length+' produits','package',inventory(list),category?btn('Tout voir','page','inventory','x'):'');
    if(page==='service')html+=section('Travaux prévus','wrench',list.map(p=>'<p><strong>'+esc(p.name)+'</strong> · '+esc(p.serviceNote||'À préciser')+'</p>').join('')+btn('Gérer le parc','page','inventory','arrow-right'));
    break}
@@ -519,10 +519,14 @@ async function accounts(result){
    const waiting=p.until*1000>Date.now();
    const owner=peopleAccess.find(x=>x.company===p.company&&!x.employee);
    const scope=p.employee?'<small>'+esc(p.company?owner?.name||data.config.company:'Site principal')+' · '+esc(p.rights.map(k=>rightsLabels[k]).join(', ')||'Consultation')+'</small>':p.company?'<small>Espace distinct · '+(p.square?'Gestion Square autorisée':'Gestion Square retirée')+' · <a class="loginlink" href="'+catalogURL(p.company)+'" target="_blank" rel="noopener">Catalogue</a></small>':'<small>Espace partagé · Sans gestion Square</small>';
+   const reviewer=!staff&&p.active&&!p.company&&!p.employee;
+   const assigned=reviewer&&p.reviewCompany&&peopleAccess.find(x=>!x.employee&&x.company===p.reviewCompany);
+   const reviewButton=reviewer&&peopleAccess.some(x=>x.company&&!x.employee)?
+     btn(assigned?'Retirer le relevé':'Partager un relevé','reviewRight',p.login,'package'):'';
    const permission=p.employee?btn('Modifier les droits','employee',p.login,'settings'):p.square?btn('Retirer l’accès Square','squareRight',p.login,'wallet'):
       p.active||waiting?btn(p.company?'Autoriser Square':'Isoler et autoriser Square','squareRight',p.login,'wallet'):'';
    return '<div class="accessrow"><div><b>'+esc(p.name)+'</b> · '+esc(p.login)+' '+tag(p.active?'Actif':waiting?'À activer':'Inactif',p.active?'green':waiting?'yellow':'')+
-     scope+(waiting?'<small>Code valide jusqu’au '+date(p.until,true)+'</small>':'')+'</div><div class="actions">'+(p.company&&!p.employee?btn('Inventaire privé','review',p.login,'package')+btn('Gérer les avis','channels',p.login,'messages-square'):'')+permission+btn('Nouveau code','reinvite',p.login)+
+     scope+(assigned?'<small>Inventaire privé · '+esc(assigned.name)+' · Consultation et validation</small>':'')+(waiting?'<small>Code valide jusqu’au '+date(p.until,true)+'</small>':'')+'</div><div class="actions">'+(p.company&&!p.employee?btn('Inventaire privé','review',p.login,'package')+btn('Gérer les avis','channels',p.login,'messages-square'):'')+reviewButton+permission+btn('Nouveau code','reinvite',p.login)+
      (p.active||waiting?btn('Désactiver','disable',p.login,'','danger'):'')+'</div></div>'
  }).join('');
  show(staff?'Mon équipe':'Accès du personnel','<div class="actions">'+primary('Inviter un employé','employee','','user')+(staff?'':btn('Créer un accès','invite','','users'))+'</div><p class="hint">'+
@@ -550,6 +554,7 @@ async function prepareAccess(obj,login){
 async function handle(op,arg,el){
  const [id,key,rid]=arg.split(':'), reopen=()=>showJob(id);
  switch(op){
+ case 'reviewRight':reviewRight(arg);break;
  case 'review':await openReview(arg);break;
  case 'reviewImport':await reviewCall('import',{file:review.file,sourceHash:review.preview.sourceHash});break;
  case 'reviewLine':reviewLine(arg);break;
@@ -703,6 +708,16 @@ document.addEventListener('submit',async e=>{
      } finally{busy=false}
      return
    }
+   if(a==='grantReview'||a==='revokeReview'){
+     if(busy)return;
+     busy=true;
+     try{
+       const p=peopleAccess.find(x=>x.login===id);
+       await accounts((await call('access.'+a,{login:id,revision:p.revision,target:obj.target})).result);
+       toast(a==='grantReview'?'Accès au relevé accordé':'Accès au relevé retiré')
+     }finally{busy=false}
+     return
+   }
    if(a==='reviewCheck'){
      await reviewCall('check',{line:id,checked:!!obj.checked,note:obj.note,revision:review.revision,sourceHash:review.sourceHash});return
    }
@@ -746,7 +761,7 @@ async function init(){
   if(oauth)page='settings';
   const r=await call('read');apply(r.data);render();
   if(manage&&data.payments)await accounts();
-  if(privateCount&&data.payments)await openReview(staff?'':location.hash.split('/')[1]);
+  if(privateCount&&(data.payments||data.reviewAccess))await openReview(staff?'':location.hash.split('/')[1]);
   if(backups&&data.payments)await maintenance();
   if(communications&&data.canManageChannels)await loadChannels('');
   if(oauth){

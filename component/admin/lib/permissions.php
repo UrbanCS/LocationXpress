@@ -11,9 +11,16 @@ const ACTION_RIGHTS=[
     'invoice'=>'billing','payment'=>'billing','deposit'=>'billing','cancelLink'=>'billing','verify'=>'billing',
     'refund'=>'refunds','refundCheck'=>'refunds','settings'=>'settings','branding'=>'settings',
 ];
+function canReview(string $op,array $ctx):bool {
+    return !empty($ctx['manager']) || (in_array($op,['review.info','review.check'],true)
+        && !empty($ctx['reviewCompany']) && $ctx['reviewCompany']===($ctx['company']??''));
+}
 function authorizeAction(string $op,array $ctx):void {
     if (in_array($op,['read','availability'],true)) return;
-    if (str_starts_with($op,'square.') || str_starts_with($op,'channels.') || str_starts_with($op,'review.') || $op==='_oauth') {
+    if (str_starts_with($op,'review.')) {
+        check(canReview($op,$ctx),'Accès au relevé privé refusé.');return;
+    }
+    if (str_starts_with($op,'square.') || str_starts_with($op,'channels.') || $op==='_oauth') {
         check(!empty($ctx['manager']),'Réglages réservés au responsable.');return;
     }
     check(isset(ACTION_RIGHTS[$op]) && in_array(ACTION_RIGHTS[$op],$ctx['rights'],true),

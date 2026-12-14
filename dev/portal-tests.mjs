@@ -1,6 +1,6 @@
 // Run with node dev/portal-tests.mjs [path/to/php]. Only local requests, throwaway test data.
 import {spawn} from 'node:child_process';
-import {mkdtempSync,readFileSync,rmSync} from 'node:fs';
+import {mkdtempSync,readFileSync,writeFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {randomBytes} from 'node:crypto';
@@ -178,6 +178,41 @@ try{
  ok(!restricted.payments && restricted.config.company===own.config.company && restricted.mode==='paused' && (await owner.api(home,'square.demo',{env:'sandbox',version:restricted.version})).status===422,'accès restreint conservé dans son entreprise après reconnexion');
  const restored=(await a.api(admin,'access.grantSquare',withdrawn)).result.people.find(p=>p.login===company.login);
  ok(restored.company===company.company && restored.square,'réattribution sans perte de données');
+ // A shared account can validate a count without switching companies or receiving management rights.
+ const reviewer=visitor(),login='comptage';
+ const invitation=(await a.api(admin,'access.invite',{login,name:'Vérification'})).result;
+ await start(reviewer,{login,code:invitation.code});
+ const currentReviewer=async()=>(await a.api(admin,'access.list')).result.people.find(p=>p.login===login);
+ const candidate=await currentReviewer();
+ const grant={login,revision:candidate.revision,target:company.login};
+ ok((await reviewer.api(home,'review.info')).status===422 && (await reviewer.api(home,'access.grantReview',grant)).status===422,'aucune validation ni attribution par défaut');
+ ok((await a.api(admin,'access.grantReview',{...grant,target:employee.login})).status===422 &&
+    (await a.api(admin,'access.grantReview',{...grant,login:second.login,revision:second.revision})).status===422,'ciblage par employé et partage entre entreprises refusés');
+ const sourcePath=join(folder,'companies',company.company,'data.json'),fixture=JSON.parse(readFileSync(sourcePath,'utf8'));
+ const sourceHash='a'.repeat(64);
+ fixture.stockReview={sourceHash,revision:1,checks:[],imported:1,rows:{2:['TEST','Test','001','0002','','','1','0','1','0','0','0','1','0','0','X','','1','1']}};
+ writeFileSync(sourcePath,JSON.stringify(fixture));
+ const granted=(await a.api(admin,'access.grantReview',grant)).result;
+ const enrolled=await currentReviewer();
+ ok(enrolled.reviewCompany===company.company && !enrolled.company && !enrolled.square && granted.history.at(-1).reviewTarget===company.login,'autorisation enregistrée et tracée, espace inchangé');
+ const desk=(await reviewer.api(home,'read')).data;
+ ok(desk.reviewAccess && desk.jobs[1115].token===main.jobs[1115].token && !desk.stockReview && !desk.payments,'espace partagé préservé, sans exposition du relevé');
+ const imported=(await reviewer.api(home,'review.info')).result;
+ ok(imported.tenant===company.company && imported.rows[2][3]==='0002' && !imported.jobs && !imported.customers,'accès au seul relevé attribué');
+ ok((await reviewer.api(home,'review.info',{target:second.login})).status===422 &&
+    (await reviewer.api(home,'review.preview')).status===422 && (await reviewer.api(home,'review.import')).status===422,'aucune sélection ni import par délégation');
+ ok((await reviewer.api(home,'square.locations')).status===422 && (await reviewer.api(home,'channels.info')).status===422 &&
+    (await reviewer.api(home,'team.list')).status===422,'aucun accès aux réglages ou au personnel');
+ const mark={tenant:company.company,sourceHash,revision:1,line:2,checked:true,note:'Vérification'};
+ ok((await reviewer.api(home,'review.check',{...mark,tenant:second.company})).status===422,'validation hors entreprise refusée');
+ const followed=await reviewer.api(home,'review.check',mark);
+ ok(followed.result?.checks[2].checked && (await a.api(admin,'review.info',{target:company.login})).result.checks[2].note===mark.note &&
+    (await a.api(admin,'review.info',{target:second.login})).result.rows===undefined,'annotation partagée avec le bon espace uniquement');
+ ok((await a.api(admin,'access.revokeReview',grant)).status===422,'révocation périmée refusée');
+ await a.api(admin,'access.revokeReview',{...grant,revision:enrolled.revision});
+ const afterRevoke=await reviewer.api(home,'read');
+ ok((await reviewer.api(home,'review.info')).status===422 && (await reviewer.api(home,'review.check',{...mark,revision:2})).status===422 &&
+    afterRevoke.status===200 && !afterRevoke.data.reviewAccess,'retrait immédiat de la validation sans fermer la session habituelle');
  ok((await other.form(home,'logout')).status===303,'déconnexion du compte entreprise');
 }finally{
  if(php.exitCode===null && php.pid){php.kill();await once(php,'exit')}

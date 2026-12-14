@@ -59,7 +59,7 @@ function run(string $dir,string $a,array $in,bool $admin,?int $time=null,array $
         $path=$dir.'/data.json'; $now=$time??time();
         if ($admin && isset($ctx['rights'])) authorizeAction($a,$ctx);
         if (str_starts_with($a,'review.')) {
-            check($admin && !empty($ctx['manager']) && $tenant!=='main' && ($ctx['company']??'')===$tenant,'Espace privé requis.');
+            check($admin && canReview($a,$ctx) && $tenant!=='main' && ($ctx['company']??'')===$tenant,'Espace privé requis.');
             require_once __DIR__.'/review.php';
             // No inventory updates, contract processing or notification delivery during review.
             $previous=loadState($base,$tenant,$path);

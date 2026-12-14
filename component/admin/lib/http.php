@@ -1,7 +1,7 @@
 <?php
 namespace LX;
 require_once __DIR__.'/access.php';
-const LX_VERSION='1.6.1';
+const LX_VERSION='1.6.2';
 
 function inviteCookie(string $value,bool $local=false):void {
     setcookie($local?'LXActivation':'__Host-LXActivation',$value,['path'=>'/','httponly'=>true,'samesite'=>'Lax',
@@ -34,6 +34,7 @@ function serve(string $dir,string $root,bool $admin,string $csrf,string $user,bo
     }
     $joomlaManager=$admin && $manager && $area==='joomla' && $company==='';
     $squareManager=$joomlaManager || ($area==='staff' && $admin && $company!=='' && $manager);
+    $reviewCompany=$admin && $area==='staff' && $company===''?($member['reviewCompany']??''):'';
     $ctx=['site'=>$site,'manager'=>$squareManager,'joomlaManager'=>$joomlaManager,'company'=>$company,'session'=>hash('sha256',$csrf)];
     if ($admin) {
         $ctx['rights']=$squareManager?RIGHTS:($member['rights']??STAFF_RIGHTS);
@@ -87,6 +88,14 @@ function serve(string $dir,string $root,bool $admin,string $csrf,string $user,bo
                     error_log('LocationXpress maintenance '.get_class($e).' '.basename($e->getFile()).' '.$e->getLine());
                     throw new \DomainException('Maintenance interrompue. Vérifiez l’accès au stockage, les extensions PHP et le journal du serveur.');
                 }
+            } elseif ($reviewCompany!=='' && str_starts_with($a,'review.')) {
+                // A shared account keeps its home workspace. Only this request is scoped to the grant.
+                check(field($in,'target',40)==='','Sélection réservée à Joomla.');
+                $ctx['company']=$ctx['reviewCompany']=$reviewCompany;
+                check(canReview($a,$ctx),'Accès limité à la consultation et au suivi du relevé.');
+                $reviewPath=companyPath($dir,$reviewCompany);
+                check(existsCompany($reviewPath),'Entreprise non disponible.');
+                $payload=run($reviewPath,$a,$in,true,null,$ctx);
             } elseif (str_starts_with($a,'channels.') || str_starts_with($a,'review.')) {
                 check($squareManager,'Accès réservé au responsable.');
                 $target=field($in,'target',40);
@@ -118,6 +127,7 @@ function serve(string $dir,string $root,bool $admin,string $csrf,string $user,bo
             } else {
                 $payload=run($storage,$a,$in,$admin,null,$ctx);
             }
+            if ($reviewCompany!=='' && isset($payload['data'])) $payload['data']['reviewAccess']=true;
             echo json_encode($payload,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
         } catch (\DomainException $e) {
             http_response_code(422); echo json_encode(['error'=>$e->getMessage()]);

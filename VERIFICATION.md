@@ -1,6 +1,6 @@
 # Vérification de la démo LocationXpress
 
-**14 décembre 2026 · Joomla · Version 1.6.1**
+**14 décembre 2026 · Joomla · Version 1.6.2**
 
 [Gestion](https://locationxpress.ca/gestion/) · [Démo sans compte](https://locationxpress.ca/gestion/demo/) · [Accès du personnel](https://locationxpress.ca/administrator/index.php?option=com_locationxpress#acces) · [Catalogue public](https://locationxpress.ca/index.php?option=com_locationxpress) · [Paiements](https://locationxpress.ca/administrator/index.php?option=com_locationxpress#paiements)
 
@@ -30,6 +30,11 @@ La démo est installée. Le compte Square du client n’est pas connecté. Les p
 | Couleurs des clients | Fonctionnel en démo | Vert au compte, jaune sur réception, rouge dépôt requis, noir bloqué, gris autre. Contrôle serveur des comptes bloqués. |
 | Présentation et téléphone | Fonctionnel en démo | Navigation sombre et orange, recherche, actions rapides, photos, répartition, départs sur 30 jours et alertes. Pas de défilement horizontal constaté sur les vues testées. |
 
+## Contrôles de la version 1.6.2
+
+- Partage d’un seul relevé avec un compte actif de l’espace partagé, sans modification de ses dossiers ni accès aux réglages de l’autre entreprise.
+- Vérification sur des comptes fictifs de la consultation, des notes, de la révocation immédiate, du refus d’import et de l’interdiction de choisir une autre entreprise depuis le portail.
+
 ## Contrôles de la version 1.6.1
 
 - Comparaison des valeurs de chaque cellule avec une lecture Excel indépendante. Empreintes du fichier et des lignes identiques après relecture sur le serveur. Les six fiches du catalogue sont restées inchangées.
@@ -52,6 +57,6 @@ La démo est installée. Le compte Square du client n’est pas connecté. Les p
 
 ## Preuves reproductibles
 
-Les commandes `php dev/tests.php`, `php dev/square-tests.php`, `php dev/square-tests.php --company`, `node dev/portal-tests.mjs`, `php dev/channel-tests.php`, `php dev/storage-tests.php` et `php dev/finance-tests.php` exécutent respectivement 42, 53, 54, 62, 28, 31 et 16 contrôles (286 au total) sur des données temporaires. La suite du portail lance un serveur local et teste notamment la connexion, la révocation, la protection des formulaires et les données fictives de la démo. Les appels à Square, au transport de courriel et à Twilio sont simulés dans ces suites. Les essais incluent la signature des notifications, le refus d’un montant différent, une notification en double, les délais de paiement et l’isolement des contrats de démonstration.
+Les commandes `php dev/tests.php`, `php dev/square-tests.php`, `php dev/square-tests.php --company`, `node dev/portal-tests.mjs`, `php dev/channel-tests.php`, `php dev/storage-tests.php` et `php dev/finance-tests.php` exécutent respectivement 42, 53, 54, 73, 28, 31 et 16 contrôles (297 au total) sur des données temporaires. La suite du portail lance un serveur local et teste notamment la connexion, la révocation, la protection des formulaires et les données fictives de la démo. Les appels à Square, au transport de courriel et à Twilio sont simulés dans ces suites. Les essais incluent la signature des notifications, le refus d’un montant différent, une notification en double, les délais de paiement et l’isolement des contrats de démonstration.
 
 La feuille de route de la rencontre évoque aussi des intégrations comptables, GPS, marketing et un portail complet par client. Elles ne figurent pas parmi les fonctions livrées dans cette phase. Le lien individuel est limité au dossier concerné.

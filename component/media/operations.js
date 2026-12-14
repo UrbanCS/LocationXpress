@@ -31,11 +31,12 @@ function employeeDialog(login=''){
    p?'Enregistrer les droits':'Créer l’invitation',login),true)
 }
 const teamEndpoint=()=>staff?'team.':'access.';
-const staffAction={invite:'Invitation',rights:'Autorisations',disable:'Désactivation',grantSquare:'Accès Square',revokeSquare:'Retrait Square'};
+const staffAction={grantReview:'Accès au relevé privé',revokeReview:'Retrait du relevé privé',invite:'Invitation',rights:'Autorisations',disable:'Désactivation',grantSquare:'Accès Square',revokeSquare:'Retrait Square'};
 function accessHistory(events){
  if(!events?.length)return '';
  return '<details class="history"><summary>Historique des accès</summary>'+[...events].reverse().map(e=>
    '<p>'+date(e.at,true)+' · '+esc(e.actor)+' · '+esc(staffAction[e.op]||e.op)+' · '+esc(e.login)+
+   (e.reviewTarget?' · '+esc(e.reviewTarget):'')+
    (e.op==='rights'?' · '+esc(e.rights.map(x=>rightsLabels[x]).join(', ')||'Consultation'):'')+'</p>').join('')+'</details>'
 }
 const eventNames={'review.import':'Import de l’inventaire privé','review.check':'Suivi de l’inventaire privé',automatic:'Traitement automatique',create:'Création du dossier',product:'Fiche produit',import:'Import du stock',customer:'Fiche client',
