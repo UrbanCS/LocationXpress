@@ -3,6 +3,7 @@
 Composant Joomla 6 pour une démonstration de gestion de location d’outils. Chaque espace relie ses dossiers, son inventaire, son catalogue, ses avis et ses paiements.
 
 - [Vérification des exigences](VERIFICATION.md)
+- [Exploitation, droits du personnel, sauvegardes et reprise](EXPLOITATION.md)
 - [Connexion Square](SQUARE.md)
 - [Scénario de présentation](DEMO.md)
 - [Modèle d’inventaire CSV](inventaire-modele.csv)
@@ -13,11 +14,11 @@ Composant Joomla 6 pour une démonstration de gestion de location d’outils. Ch
 
 Le personnel se connecte à `/gestion/` avec son identifiant et son mot de passe LocationXpress. Par défaut, il gère les dossiers du site principal, les paiements des contrats, les tarifs et l’inventaire. Les super utilisateurs Joomla administrent les accès et la connexion Square du site principal. La vue de gestion dans Joomla reste accessible avec le droit `core.manage` sur le composant.
 
-Pour une entreprise cliente, créer son invitation puis utiliser **Isoler et autoriser Square** dans **Gérer les accès** avant de communiquer son code. Cette action conserve le code et crée un espace distinct avec des exemples fictifs et un catalogue dédié. Aucune donnée du site principal n’est copiée. Le compte perd l’accès au comptoir partagé et toute session en cours doit se reconnecter. Un espace distinct correspond pour l’instant à un seul identifiant. Ne pas créer un deuxième accès partagé pour ajouter un collègue à une entreprise isolée.
+Pour une entreprise cliente, créer son invitation puis utiliser **Isoler et autoriser Square** dans **Gérer les accès** avant de communiquer son code. Cette action conserve le code et crée un espace distinct avec des exemples fictifs et un catalogue dédié. Aucune donnée du site principal n’est copiée. Le compte perd l’accès au comptoir partagé et toute session en cours doit se reconnecter. Pour ajouter des collègues à cet espace, utiliser **Inviter un employé** et sélectionner l’entreprise ou passer par **Gérer mon équipe** depuis le compte de son responsable.
 
 Le responsable ainsi désigné utilise **Paramètres → Paiements** depuis son compte. **Retirer l’accès Square** retire le droit de configuration et ferme les sessions, sans fusionner les espaces ni supprimer les paramètres. La suspension des paiements ou la déconnexion du commerçant reste une action distincte. Une désactivation du compte retire aussi le droit de configuration.
 
-Pour inscrire un membre de l’équipe, ouvrir **Composants → LocationXpress → Paramètres → Gérer les accès → Créer un accès** dans Joomla. Pour soi, cocher **C’est mon accès** puis définir un mot de passe sur cet appareil. Pour un collègue, remettre en privé l’identifiant et le code à usage unique affiché une seule fois. Le collègue ouvre **J’ai un code d’activation** sur la page de connexion. Aucune inscription libre, aucun envoi automatique. Les codes expirent après 24 heures.
+Pour inscrire un responsable, ouvrir **Composants → LocationXpress → Paramètres → Gérer les accès → Créer un accès** dans Joomla. Pour soi, cocher **C’est mon accès** puis définir un mot de passe sur cet appareil. Pour un collègue, remettre en privé l’identifiant et le code à usage unique affiché une seule fois. Le collègue ouvre **J’ai un code d’activation** sur la page de connexion. Aucune inscription libre, aucun envoi automatique. Les codes expirent après 24 heures.
 
 En cas d’oubli ou de changement d’appareil avant l’activation, choisir **Nouveau code** sur la fiche de l’accès. Le mot de passe existant fonctionne jusqu’au remplacement. **Désactiver** invalide le mot de passe, le code et les sessions dès la prochaine requête. Le menu du profil permet au personnel de changer son mot de passe ou de se déconnecter. Les sessions expirent après 30 minutes d’inactivité et au plus tard après 12 heures.
 
@@ -29,13 +30,13 @@ Un lien individuel permet de consulter un document, de choisir un retour ou de t
 
 ## Installation et données
 
-1. Prévoir PHP 8.3 ou supérieur, mbstring, SimpleXML et ZipArchive. L’accès à cURL est nécessaire aux services de test externes.
-2. Exécuter `php dev/tests.php`, `php dev/square-tests.php`, `php dev/square-tests.php --company`, `node dev/portal-tests.mjs`, `node --check component/media/app.js` et `php dev/package.php` à la racine du dépôt.
-3. Installer `dist/com_locationxpress.zip` dans **Système → Installation → Extensions**. Pour un transfert DirectAdmin, extraire l’archive `dist/lx-install-130.zip` au-dessus de la racine du site. Choisir **Installer depuis un dossier** et fournir le chemin absolu du dossier extrait.
+1. Prévoir PHP 8.3 ou supérieur, mbstring, SimpleXML, ZipArchive, GD, PDO MySQL, OpenSSL et zlib. L’accès à cURL est nécessaire aux services de test externes.
+2. Exécuter `php dev/tests.php`, `php dev/square-tests.php`, `php dev/square-tests.php --company`, `node dev/portal-tests.mjs`, `php dev/channel-tests.php`, `php dev/storage-tests.php` (PDO SQLite), `php dev/finance-tests.php`, `node --check component/media/operations.js`, `node --check component/media/app.js` et `php dev/package.php` à la racine du dépôt.
+3. Installer `dist/com_locationxpress.zip` dans **Système → Installation → Extensions**. Pour un transfert DirectAdmin, extraire l’archive `dist/lx-install-150.zip` au-dessus de la racine du site. Choisir **Installer depuis un dossier** et fournir le chemin absolu du dossier extrait.
 4. Extraire `dist/lx-gestion-120.zip` à la racine HTTPS du site (`public_html` sur LocationXpress) pour créer `gestion/index.php` et `gestion/demo/index.php`. Ces deux points d’entrée sont inchangés depuis 1.2.0. Ne pas écraser un dossier existant. Le domaine canonique du portail est `locationxpress.ca`. Adapter le domaine dans `portal.php` pour une autre installation.
 5. Vérifier que le dossier parent de la racine Joomla est privé et accessible en écriture par PHP. Le composant y crée `lx-data`. Les données fictives sont créées au premier accès et conservées pendant les mises à jour. Ne jamais publier ce dossier. Pour plusieurs installations, isoler chacune dans son propre répertoire parent.
 6. Planifier toutes les cinq minutes `php /chemin/vers/joomla/administrator/components/com_locationxpress/cron.php`. Le script fonctionne en ligne de commande uniquement. La ligne datée « LocationXpress OK » confirme le passage. Le nombre entre parenthèses indique combien d’espaces ont été traités, site principal compris. Le tableau de bord rattrape aussi les échéances à l’ouverture.
-7. Avant une mise à jour, conserver une copie privée de `lx-data` et l’archive installée. Une désinstallation Joomla laisse les dossiers de gestion et la planification sur le serveur. En cas de retrait, retirer les deux points d’entrée de `gestion/`, rétablir les liens de menu et désactiver la tâche correspondante. Protéger `lx-data/access.json` et ses sauvegardes comme des identifiants. Exclure `sessions-staff/` et `sessions-demo/` des sauvegardes.
+7. Sur une installation neuve, suivre la [migration MySQL et le contrôle des sauvegardes](EXPLOITATION.md). Avant une mise à jour, conserver une copie privée de la base, de `lx-data` et de l’archive installée. Une désinstallation Joomla laisse les dossiers de gestion et la planification sur le serveur. En cas de retrait, retirer les deux points d’entrée de `gestion/`, rétablir les liens de menu et désactiver la tâche correspondante. Protéger `lx-data/access.json` et ses sauvegardes comme des identifiants. Exclure `sessions-staff/` et `sessions-demo/` des sauvegardes.
 
 ## Importer le parc
 
@@ -92,6 +93,6 @@ Les échecs et les transmissions incertaines sont inscrits dans le journal. Vér
 
 Lancer `php -S 127.0.0.1:8912 dev/router.php` avec PHP 8.3 ou supérieur. Le routeur de développement simule l’administration uniquement sur la boucle locale et écrit dans `.local`. Ne jamais le déployer. Ouvrir [la gestion locale](http://127.0.0.1:8912/administrator/index.php?option=com_locationxpress) et [le catalogue local](http://127.0.0.1:8912/index.php?option=com_locationxpress).
 
-Le stockage par fichier JSON verrouillé et remplacement atomique convient à la démonstration. Avant une exploitation réelle, valider les tarifs, les taxes, les pièces comptables et la politique de conservation. Prévoir un stockage transactionnel adapté au volume, un rapprochement comptable, le suivi des remboursements, la traçabilité des consentements et des sauvegardes vérifiées. Aucun numéro de carte n’est requis dans les formulaires.
+Le stockage initial sur fichiers permet les essais locaux. Le site déployé utilise MySQL. Avant une exploitation commerciale, valider les tarifs, les taxes, les pièces comptables, les sauvegardes externes et la politique de conservation avec l’entreprise. Aucun numéro de carte n’est requis dans les formulaires.
 
 Les ressources Inter et Lucide sont accompagnées de leurs licences dans `component/media`. Le visuel des équipements est une illustration générée pour la démonstration.

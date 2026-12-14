@@ -111,7 +111,7 @@ final class SquareGateway {
     public function settings(string $op,array $in,array $jobs):array {
         check(!empty($this->ctx['manager']),'Cet accès ne permet pas de configurer Square.');
         $env=$this->environment($in);
-        $pending=array_filter($jobs,fn($j)=>($j['pending']['env']??'')===$env);
+        $pending=array_filter($jobs,fn($j)=>($j['pending']['env']??'')===$env || (($j['gateway']['env']??'')===$env && pendingRefund($j)));
         $a=&$this->v['apps'][$env]; $a??=[];
         if ($op==='configure') {
             check(str_starts_with($this->site,'https://') && filter_var($this->site,FILTER_VALIDATE_URL),'Utilisez l’adresse HTTPS du site.');
@@ -260,6 +260,25 @@ final class SquareGateway {
             return;
         }
     }
+    public function refund(array $binding,array $r):array {
+        $env=$binding['env'];
+        $a=$this->v['apps'][$env]??[];
+        check(!empty($a['access']) && $a['merchant']===$binding['merchant'] && $a['location']===$binding['location'],
+            'Reconnectez le commerçant et l’établissement du paiement.');
+        $this->refresh($env);
+        if ($r['provider']!=='') $result=$this->send($env,'/v2/refunds/'.rawurlencode($r['provider']));
+        else {
+            check($this->payable($binding),'Remboursements suspendus.');
+            $result=$this->send($env,'/v2/refunds',['idempotency_key'=>$r['key'],'payment_id'=>$r['ref'],
+                'amount_money'=>['currency'=>'CAD','amount'=>$r['amount']],'reason'=>$r['reason']]);
+        }
+        $response=$result['refund']??[];
+        check(!empty($response['id']) && (!$r['provider'] || $response['id']===$r['provider']) &&
+            ($response['payment_id']??'')===$r['ref'] && ($response['location_id']??'')===$binding['location'] &&
+            ($response['amount_money']['amount']??null)===$r['amount'] && ($response['amount_money']['currency']??'')==='CAD' &&
+            isset($response['status']),'Remboursement non concordant.');
+        return $response;
+    }
     public function cron(array &$s):void {
         foreach ($this->v['apps'] as $env=>$a) {
             if (empty($a['access'])) continue;
@@ -272,6 +291,11 @@ final class SquareGateway {
         $pending=array_filter($s['jobs'],fn($j)=>isset($j['pending']['env']));
         uasort($pending,fn($a,$b)=>($a['pending']['lastCheck']??0)<=>($b['pending']['lastCheck']??0));
         $start=microtime(true);
+        foreach ($s['jobs'] as &$contract) {
+            if (microtime(true)-$start>4) break;
+            if (pendingRefund($contract)) checkRefund($s,$contract,$this,false);
+        }
+        unset($contract);
         foreach ($pending as $id=>$j) {
             if (microtime(true)-$start>6) break;
             $s['jobs'][$id]['pending']['lastCheck']=$this->now;

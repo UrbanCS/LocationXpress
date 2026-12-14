@@ -4,7 +4,7 @@ require_once __DIR__.'/store.php';
 
 // Entirely session-scoped. Never open the shared store, settings or a payment gateway.
 function runDemo(array &$session,string $a,array $in,bool $admin,int $now):array {
-    check(!str_starts_with($a,'channels.') && !str_starts_with($a,'square.') && !str_starts_with($a,'_') && $a!=='tick','Opération indisponible en démonstration.');
+    check($a!=='branding' && !str_starts_with($a,'channels.') && !str_starts_with($a,'square.') && !str_starts_with($a,'_') && $a!=='tick','Opération indisponible en démonstration.');
     if ($a==='import') {
         $file=$in['file']??'';
         check(is_string($file) && strlen($file)<=135000 && !str_starts_with((string)base64_decode($file,true),'PK'),

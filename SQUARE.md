@@ -19,6 +19,14 @@ Le super utilisateur attribue le droit depuis [Gérer les accès](https://locati
 3. Activer le Sandbox. Créer un nouveau dossier, ouvrir sa **Vue client**, choisir le solde ou une prolongation et payer avec les données de test Square. Vérifier la date, le reçu, le solde et l’unicité de la transaction. Refaire un essai avec un abandon.
 4. Pour ouvrir les paiements réels, sélectionner l’établissement de production, cliquer sur **Activer les paiements réels**, cocher la confirmation et saisir **ACTIVER**. Le personnel doit aussi confirmer chaque création de dossier réel. Cette étape n’a pas été réalisée sur le site de démonstration.
 
+## Remboursements
+
+L’utilisateur doit disposer du droit de remboursement. Dans un dossier payé par Square, sélectionner **Rembourser**, choisir le paiement et vérifier le montant, le motif et l’environnement. Une demande de remboursement de production peut déplacer des fonds réels. Le dépôt de garantie au comptoir est indépendant de ce circuit.
+
+Le serveur conserve la demande et une clé d’idempotence avant de contacter [RefundPayment](https://developer.squareup.com/reference/square/refunds-api/refund-payment). Si Square renvoie un identifiant, la tâche planifiée ou **Vérifier le remboursement** consulte [GetPaymentRefund](https://developer.squareup.com/reference/square/refunds-api/get-payment-refund). L’avoir nécessite un état terminé, le paiement d’origine, l’établissement, le montant et la devise attendus. En cas de réponse incertaine sans identifiant, vérifier dans Square avant de reprendre explicitement la même demande. La tâche ne renvoie jamais automatiquement un ordre de remboursement.
+
+Toute opération effectuée directement sur le tableau de bord Square, notamment les litiges, doit être rapprochée séparément. Les appels aux remboursements ont été vérifiés avec un fournisseur simulé. Faire un essai dans le Sandbox de l’entreprise avant tout usage réel.
+
 ## Exploitation
 
 - Les anciens dossiers conservent l’environnement, le commerçant et l’établissement d’origine. Un dossier de démonstration reste simulé. Un dossier réel suspendu ne peut pas être réglé par simulation.

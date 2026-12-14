@@ -49,7 +49,7 @@ function portal(string $dir,bool $demo,bool $local=false):void {
     }
     if ($member) {
         serve($dir,'/',true,$csrf,$member['name'],$member['square'],
-            $local?'http://127.0.0.1:8912/':'https://locationxpress.ca/','staff',$member['company']);
+            $local?'http://127.0.0.1:8912/':'https://locationxpress.ca/','staff',$member['company'],$member);
         return;
     }
     if (($_GET['lx']??'')==='oauth') {

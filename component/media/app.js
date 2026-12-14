@@ -60,7 +60,7 @@ async function save(action,input={},next=null,note='Enregistré'){
 function show(title,body,wide=false){
  modal.className=wide?'wide':'';
  modal.innerHTML=`<div class="dialoghead"><h2>${esc(title)}</h2>${ib('Fermer','close','x')}</div><div class="dialogbody"><div role="alert" class="error"></div>${body}</div>`;
- if(!modal.open)modal.showModal();modal.scrollTop=0
+ protectControls(modal);if(!modal.open)modal.showModal();modal.scrollTop=0
 }
 function screen(k,f=''){page=k;filter=f;query='';category='';document.body.classList.remove('menu');render();window.scrollTo(0,0)}
 function render(){
@@ -320,7 +320,7 @@ function draw(){
  case 'billing':{
    const list=invoices().filter(b=>filter==='all'||b.at>=data.now-90*86400);
    html=toolbar('Facturation',btn('Exporter','export','bills','download')+primary('Créer une facture','chooseBill'))+
-   section('Soldes à recevoir','wallet',listing(jobs.filter(j=>billed(j)>totalPaid(j))))+
+   financePanel()+section('Soldes à recevoir','wallet',listing(jobs.filter(j=>billed(j)>totalPaid(j))))+
    section(filter==='all'?'Toutes les factures':'Factures des 90 derniers jours','receipt',bills(list),btn(filter?'Voir 90 jours':'Tout voir','filter',filter?'billing':'billing/all','clock'));
    break}
  case 'leads':html=toolbar('Demandes d’information',btn('Catalogue public','public','','external-link'))+
@@ -330,17 +330,17 @@ function draw(){
   table(messages.map(m=>row('message',m.key,[esc(m.subject),esc(m.to),date(m.at,true),m.channel==='email'?'Courriel':'SMS',tag(m.status,m.status==='Simulé'?'blue':'yellow')])),['Objet','Destinataire prévu','Date','Canal','Statut']));break;
  case 'reports':{
  const invoices30=invoices().filter(b=>b.at>=data.now-30*86400), rec=jobs.flatMap(j=>j.payments).filter(p=>p.at>=data.now-30*86400);
- html=toolbar('Rapports',btn('Exporter les factures','export','bills','download'))+
+ html=toolbar('Rapports',(!demo&&allowed('audit')?btn('Historique des modifications','audit','','clock'):'')+btn('Exporter les factures','export','bills','download'))+
  '<div class="pair bottom">'+section('Départs sur 30 jours','chart-no-axes-column',chart())+section('Parc en location','layers',ring())+'</div>'+
- section('Activité sur 30 jours','file-text',summary([['Factures émises',invoices30.length],['Montant facturé',money(sum(invoices30,'amount'))],['Paiements enregistrés',money(sum(rec,'amount'))],['Demandes reçues',requests.filter(r=>r.at>=data.now-30*86400).length]]));break}
+ section('Activité sur 30 jours','file-text',summary([['Factures émises',invoices30.length],['Montant facturé',money(sum(invoices30,'amount'))],['Paiements bruts',money(sum(rec,'amount'))],['Remboursements confirmés',money(sum(jobs.flatMap(credits).filter(r=>r.at>=data.now-30*86400),'amount'))],['Dépôts détenus',money(jobs.reduce((v,j)=>v+heldAmount(j),0))],['Demandes reçues',requests.filter(r=>r.at>=data.now-30*86400).length]]));break}
  case 'settings':{
  const c=data.config;
- html=toolbar('Paramètres',channelButton())+squarePanel()+staffPanel()+section('Entreprise et tarification','settings',form('settings',fields(input('Entreprise','company',c.company,'text','required')+input('Adresse','address',c.address)+amount('Taxe (%)','tax',c.tax)+amount('Retard par heure commencée (% du jour)','percent',c.percent))+
+ html=toolbar('Paramètres',channelButton()+(area==='joomla'&&data.payments?btn('Sauvegardes','maintenance','info','layers'):''))+squarePanel()+staffPanel()+brandPanel()+section('Entreprise et tarification','settings',form('settings',fields(input('Entreprise','company',c.company,'text','required')+input('Adresse','address',c.address)+amount('Taxe (%)','tax',c.tax)+amount('Retard par heure commencée (% du jour)','percent',c.percent))+
  '<p class="hint">Les nouveaux contrats utilisent ces taux. Une demi-journée dure 4 h, une journée 24 h et un mois 28 jours. L’heure locale est celle de Toronto.</p>'))+
  section('Services','messages-square',summary([['Paiement en ligne',data.square],['Courriel',channels[data.deliveryModes.email]],['SMS',channels[data.deliveryModes.sms]],['Rappels de retour',remindersLabel()],['Boutique publique','Désactivée · vente par lien privé']]));
  break}
  }
- box.innerHTML=html
+ box.innerHTML=html;protectControls(box)
 }
 const billed=j=>sum(j.bills,'amount');
 const summary=rows=>'<dl>'+rows.map(([l,v])=>'<div><dt>'+esc(l)+'</dt><dd>'+esc(v)+'</dd></div>').join('')+'</dl>';
@@ -427,14 +427,14 @@ async function estimate(){
 const stateActions={quote:{order:'Transformer en commande',booked:'Réserver'},order:{booked:'Réserver',active:'Démarrer'},booked:{active:'Démarrer la location'}};
 function documentBody(j,bill){
  const c=data.config;
- return `<div class="paper"><div class="paperhead"><div><h2>${esc(c.company)}</h2><small>${esc(c.address)}</small></div><div>${status(j)}<small>L-${j.id}</small></div></div>
+ return `<div class="paper"><div class="paperhead"><div>${brandLogo(c)}<h2>${esc(c.company)}</h2><small>${esc(c.address)}</small></div><div>${status(j)}<small>L-${j.id}</small></div></div>
  ${admin?'<h3>'+esc(client(j).name)+'</h3><p>'+esc(client(j).address)+'</p>':''}
  ${j.sale?'':summary([['Début',local(j.start).replace('T',' ')],['Retour prévu',local(j.end).replace('T',' ')],...(j.returned?[['Retour réel',local(j.returned).replace('T',' ')]]:[])])}
  <h3>${bill?'Détail du contrat':'Équipements'}</h3>
  ${j.lines.map(l=>`<div class="orderline">${pic(l)}<span>${l.qty} × ${esc(l.name)}<small>${esc(l.sku)}</small></span><b>${money(l.amount)}</b></div>`).join('')}
  ${summary([...j.extensions.map(e=>['Prolongation · '+(e.kind==='day'?'1 journée':'½ journée'),money(e.net)]),...(j.late?[['Retard · '+j.hours+' h à '+j.percent+' %',money(j.late)]]:[]),['Sous-total',money(j.net)],['Taxes ('+j.tax+' %)',money(j.total-j.net)],['Total du contrat',money(j.total)]])}
  <h3>Paiements</h3>${j.payments.length?summary(j.payments.map(p=>[date(p.at,true)+' · '+p.method+' · '+p.ref,money(p.amount)])):empty('Aucun paiement enregistré.')}
- ${summary([['Solde du contrat',money(balance(j))]])}
+ ${summary([['Solde du contrat',money(balance(j))]])}${financeRows(j)}
  ${j.bills.length?'<h3>Factures</h3>'+j.bills.map(b=>`<button class="bill" data-op="bill" data-arg="${j.id}:${b.number}">${esc(b.number)} · ${date(b.at)} · ${esc(b.title)}<b>${money(b.amount)}</b></button>`).join(''):''}
  ${bill?'<div class="invoice">'+summary([['Facture',bill.number],['Émise le',day(bill.at)],[bill.title,money(bill.amount)],['Taxes incluses',money(bill.amount-Math.round(bill.amount/(1+j.tax/100)))],['Montant de cette facture',money(bill.amount)]])+'</div>':''}
  </div>`
@@ -448,14 +448,14 @@ function showJob(id){
  const canSend=client(j).consent&&Object.keys(channelLabels).some(k=>[k,'both'].includes(client(j).channel)&&data.deliveryModes[k]==='client');
  if(enabled)actions+=btn(st==='quote'?'Envoyer la soumission':j.payable&&canSend?'Envoyer le lien de paiement':'Préparer l’avis','send',id,'send')+btn('Vue client','portal',id,'eye')+
    (j.payable?primary('Copier le lien de paiement','copy',id,'external-link'):btn(j.sale&&['simulation','sandbox'].includes(j.gateway?.env)?'Copier le lien de test':'Copier le lien','copy',id,'external-link'));
- actions+=btn('Imprimer','print','','printer');
+ actions+=financeButtons(j)+btn('Imprimer','print','','printer');
  if(['active','booked','order'].includes(st))actions+=btn('Livraison','dispatch',id,'truck');
  if(['quote','order','booked','sale'].includes(st)&&!paidAny(j))actions+=btn('Annuler le dossier','cancel',id,'x','danger');
  if(enabled)actions+=btn('Renouveler le lien','rotate',id,'rotate-ccw');
  if(j.pending)actions=btn('Vérifier le paiement','verifyAdmin',id,'refresh-cw')+btn('Annuler le lien en attente','cancelPay',id,'x')+btn('Vue client','portal',id,'eye');
  show(data.labels[st]+' · L-'+id,`<p>${tag(modes[j.gateway?.env||'simulation'],j.gateway?.env==='production'?'red':'blue')}</p><div class="actions">${actions}</div><p class="hint">${esc([data.types[client(j).type],j.note,j.delivery,j.driver,j.response,j.pending?'Paiement à vérifier dans la vue client':''].filter(Boolean).join(' · '))}</p>`+documentBody(j))
 }
-function paidAny(j){return billed(j)||totalPaid(j)}
+function paidAny(j){return billed(j)||totalPaid(j)||heldAmount(j)}
 function confirmBox(title,body,op,id,label='Confirmer'){
  show(title,'<p>'+esc(body)+'</p><div class="actions">'+primary(label,op,id,'check')+btn('Fermer','close')+'</div>')
 }
@@ -485,7 +485,7 @@ function inquiry(){
 }
 function csv(type){
  const columns=['Code','Nom','Catégorie','Quantité','Demi-journée','Jour','Semaine','28 jours','Prix vente','Stock vente','Détails'];
- let rows=type==='bills'?[['Facture','Contrat','Client','Date','Montant CAD'],...invoices().map(b=>[b.number,b.j.id,client(b.j).name,day(b.at),b.amount/100])]:
+ let rows=type==='finance'?financeExport():type==='bills'?[['Facture','Contrat','Client','Date','Montant CAD'],...invoices().map(b=>[b.number,b.j.id,client(b.j).name,day(b.at),b.amount/100])]:
  [columns,...(type==='stock'?products.map(p=>[p.sku,p.name,p.cat,p.stock,p.half/100,p.day/100,p.week/100,p.month/100,p.price/100,p.saleStock,p.details]):[['OUT-01','Outil exemple','Outillage',3,45,60,240,720,0,0,'']])];
  const text=rows.map(r=>r.map(x=>'"'+String(x).replace(/^(\s*[=+@-])/,"'$1").replaceAll('"','""')+'"').join(';')).join('\r\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+text],{type:'text/csv;charset=utf-8'}));a.download='LocationXpress-'+type+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)
@@ -505,23 +505,29 @@ function postPortal(task){
  document.body.append(form);form.submit()
 }
 function staffPanel(){
- if(!data.payments||area!=='joomla')return '';
+ if(!data.payments)return '';
+ if(staff)return section('Mon équipe','users','<p>Ajoutez des employés à votre entreprise et choisissez leurs droits.</p>'+primary('Gérer mon équipe','accounts','','users'));
+ if(area!=='joomla')return '';
  return section('Accès du personnel','users','<p>Chaque membre de l’équipe utilise son propre identifiant sur <a class="loginlink" href="'+root+'gestion/" target="_blank" rel="noopener">/gestion/</a>.</p>'+
  '<div class="actions">'+primary('Gérer les accès','accounts','','users')+'<a class="btn" target="_blank" rel="noopener" href="'+root+'gestion/demo/">Ouvrir la démo</a></div>')
 }
 let peopleAccess=[];
 async function accounts(result){
- peopleAccess=(result||(await call('access.list')).result).people;
+ const roster=result||(await call(teamEndpoint()+'list')).result;
+ peopleAccess=roster.people;
  let list=peopleAccess.map(p=>{
    const waiting=p.until*1000>Date.now();
-   const scope=p.company?'<small>Espace distinct · '+(p.square?'Gestion Square autorisée':'Gestion Square retirée')+' · <a class="loginlink" href="'+catalogURL(p.company)+'" target="_blank" rel="noopener">Catalogue</a></small>':'<small>Espace partagé · Sans gestion Square</small>';
-   const permission=p.square?btn('Retirer l’accès Square','squareRight',p.login,'wallet'):
+   const owner=peopleAccess.find(x=>x.company===p.company&&!x.employee);
+   const scope=p.employee?'<small>'+esc(p.company?owner?.name||data.config.company:'Site principal')+' · '+esc(p.rights.map(k=>rightsLabels[k]).join(', ')||'Consultation')+'</small>':p.company?'<small>Espace distinct · '+(p.square?'Gestion Square autorisée':'Gestion Square retirée')+' · <a class="loginlink" href="'+catalogURL(p.company)+'" target="_blank" rel="noopener">Catalogue</a></small>':'<small>Espace partagé · Sans gestion Square</small>';
+   const permission=p.employee?btn('Modifier les droits','employee',p.login,'settings'):p.square?btn('Retirer l’accès Square','squareRight',p.login,'wallet'):
       p.active||waiting?btn(p.company?'Autoriser Square':'Isoler et autoriser Square','squareRight',p.login,'wallet'):'';
    return '<div class="accessrow"><div><b>'+esc(p.name)+'</b> · '+esc(p.login)+' '+tag(p.active?'Actif':waiting?'À activer':'Inactif',p.active?'green':waiting?'yellow':'')+
-     scope+(waiting?'<small>Code valide jusqu’au '+date(p.until,true)+'</small>':'')+'</div><div class="actions">'+(p.company?btn('Gérer les avis','channels',p.login,'messages-square'):'')+permission+btn('Nouveau code','reinvite',p.login)+
+     scope+(waiting?'<small>Code valide jusqu’au '+date(p.until,true)+'</small>':'')+'</div><div class="actions">'+(p.company&&!p.employee?btn('Gérer les avis','channels',p.login,'messages-square'):'')+permission+btn('Nouveau code','reinvite',p.login)+
      (p.active||waiting?btn('Désactiver','disable',p.login,'','danger'):'')+'</div></div>'
  }).join('');
- show('Accès du personnel','<div class="actions">'+primary('Créer un accès','invite','','user')+'</div><p class="hint">Un nouvel accès partage les dossiers du site. Pour une entreprise cliente, choisissez « Isoler et autoriser Square » avant de lui remettre son code.</p>'+(list||empty('Aucun accès indépendant créé.')),true)
+ show(staff?'Mon équipe':'Accès du personnel','<div class="actions">'+primary('Inviter un employé','employee','','user')+(staff?'':btn('Créer un accès','invite','','users'))+'</div><p class="hint">'+
+   (staff?'Ces invitations donnent accès aux dossiers de votre entreprise uniquement.':'Pour un employé, choisissez son entreprise et ses droits. Pour un nouveau responsable, créez un accès puis isolez son entreprise avant de transmettre le code.')+'</p>'+
+   (list||empty('Aucun employé invité.'))+accessHistory(roster.history),true)
 }
 function invite(login){
  const p=peopleAccess.find(x=>x.login===login);
@@ -535,7 +541,7 @@ function invite(login){
 }
 async function prepareAccess(obj,login){
  const existing=peopleAccess.find(p=>p.login===login);
- const r=await call('access.invite',{...obj,...(existing?{login,revision:existing.revision}:{})});
+ const r=await call(teamEndpoint()+'invite',{...obj,...(existing?{login,revision:existing.revision}:{})});
  if(obj.here){location.assign(root+'gestion/');return}
  const {code}=r.result;
  show('Accès préparé','<p>Remettez ce code en privé à la personne autorisée. Il est affiché une seule fois et expire dans 24 h.</p>'+
@@ -554,6 +560,14 @@ async function handle(op,arg,el){
  case 'doResetDemo':postPortal('reset');break;
  case 'pw':show('Changer mon mot de passe',form('password',input('Mot de passe actuel','current','','password','required autocomplete="current-password"')+input('Nouveau mot de passe','password','','password','required minlength="12" maxlength="72" autocomplete="new-password"')+input('Confirmer le nouveau mot de passe','repeat','','password','required minlength="12" maxlength="72" autocomplete="new-password"')+'<p class="hint">Au moins 12 caractères, jusqu’à 72 octets. Les autres sessions seront fermées.</p>'));break;
  case 'accounts':await accounts();break;
+ case 'maintenance':await maintenance(arg);break;
+ case 'migrate':show('Activer MySQL',form('migrate','<p>Une copie privée de tous les espaces sera créée, restaurée et comparée avant la migration. Les anciens fichiers resteront intacts.</p>'+input('Saisir MYSQL','confirm','','text','required pattern="MYSQL" autocomplete="off"'),'Vérifier et migrer'));break;
+ case 'audit':auditDialog();break;
+ case 'employee':employeeDialog(arg);break;
+ case 'logo':show('Logo de l’entreprise',form('branding',input('Fichier PNG ou JPEG','image','','file','accept="image/png,image/jpeg" required'),'Utiliser ce logo'));break;
+ case 'dropLogo':confirmBox('Retirer le logo','Les prochains documents et courriels utiliseront uniquement le nom de l’entreprise.','confirmDropLogo','');break;
+ case 'confirmDropLogo':await save('branding',{remove:true});break;
+ case 'deposit':case 'chooseRefund':case 'refund':case 'refundCheck':financeDialog(op,job(id),key);break;
  case 'invite':case 'reinvite':invite(arg);break;
  case 'squareRight':{
    const p=peopleAccess.find(x=>x.login===arg);
@@ -567,7 +581,7 @@ async function handle(op,arg,el){
  case 'disable':confirmBox('Désactiver cet accès','Les sessions et le code de '+arg+' seront invalidés.','doDisable',arg,'Désactiver');break;
  case 'doDisable':{
    const p=peopleAccess.find(x=>x.login===arg);
-   await accounts((await call('access.disable',{login:arg,revision:p.revision})).result);break}
+   await accounts((await call(teamEndpoint()+'disable',{login:arg,revision:p.revision})).result);break}
  case 'page':case 'clear':modal.close();screen(op==='page'?arg:page);break;
  case 'refresh':await save('read',{},null,'Données actualisées');break;
  case 'filter':modal.close();screen(...arg.split('/'));break;
@@ -653,6 +667,23 @@ document.addEventListener('submit',async e=>{
  e.preventDefault();const f=e.target, a=f.dataset.task,id=f.dataset.id;
  const obj=Object.fromEntries(new FormData(f));
  try{
+   if(a==='migrate'){await maintenance('migrate',obj);return}
+   if(a==='employee'){
+     if(busy)return;busy=true;
+     try{
+       const rights=new FormData(f).getAll('rights');
+       if(id){
+         const p=peopleAccess.find(p=>p.login===id);
+         await accounts((await call(teamEndpoint()+'rights',{login:id,rights,revision:p.revision})).result)
+       }else await prepareAccess({...obj,employee:true,rights},'')
+     }finally{busy=false}
+     return
+   }
+   if(a==='branding'){
+     if(obj.image.size>1048576)throw Error('Choisissez un logo de 1 Mo maximum.');
+     const image=await new Promise((res,rej)=>{const reader=new FileReader();reader.onload=()=>res(reader.result.split(',')[1]);reader.onerror=rej;reader.readAsDataURL(obj.image)});
+     await save(a,{image});return
+   }
    if(a?.startsWith('channel.')){
      await loadChannels(channelTarget,a.slice(8),{...obj,channel:id});return
    }
@@ -676,7 +707,7 @@ document.addEventListener('submit',async e=>{
       obj.pids=[...selection];obj.source=new URLSearchParams(location.search).get('utm_source')?.slice(0,90)||'Catalogue';
       await save(a,obj,()=>{selection.clear();renderPublic();show('Demande enregistrée','<p>Votre demande a été transmise à l’équipe de démonstration. Aucun outil n’a été réservé.</p>'+btn('Retour au catalogue','close'))});return
    }
-   await save(a,{...obj,id},['payment','dispatch'].includes(a)?()=>showJob(id):null)
+   await save(a,{...obj,id},['payment','dispatch','deposit','refund','refundCheck'].includes(a)?()=>showJob(id):null)
  }catch(err){error(err)}
 });
 async function init(){
@@ -689,12 +720,15 @@ async function init(){
   }
   const oauth=admin&&location.hash.startsWith('#paiements');
   const manage=admin&&area==='joomla'&&location.hash==='#acces';
+  const backups=admin&&area==='joomla'&&location.hash==='#sauvegardes';
+  if(backups)page='settings';
   const communications=admin&&location.hash==='#communications';
   if(communications)page='messages';
   if(manage)page='settings';
   if(oauth)page='settings';
   const r=await call('read');apply(r.data);render();
   if(manage&&data.payments)await accounts();
+  if(backups&&data.payments)await maintenance();
   if(communications&&data.canManageChannels)await loadChannels('');
   if(oauth){
     const msg={failed:'Autorisation invalide ou expirée. Relancez la connexion.',refused:'Autorisation refusée.',check:'Compte connecté. Actualisez les établissements.',connected:'Compte connecté. Choisissez votre établissement.'}[location.hash.split('/')[2]];

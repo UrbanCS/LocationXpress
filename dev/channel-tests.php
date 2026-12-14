@@ -108,5 +108,5 @@ try {
     ok(!is_file($base.'/channels.bin') && !str_contains(json_encode(work()),$auth),'aucune propagation au site principal ou aux dossiers');
 } finally {
     foreach (['data.json','write.lock','channels.key','channels.bin','settings.php'] as $f) if (is_file($path.'/'.$f)) unlink($path.'/'.$f);
-    rmdir($path);rmdir($base.'/companies');rmdir($base);
+    unlink($base.'/storage.lock');rmdir($path);rmdir($base.'/companies');rmdir($base);
 }

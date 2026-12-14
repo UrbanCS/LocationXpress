@@ -4,6 +4,8 @@ require_once __DIR__.'/actions.php';
 require_once __DIR__.'/seed.php';
 require_once __DIR__.'/square.php';
 require_once __DIR__.'/channels.php';
+require_once __DIR__.'/backup.php';
+require_once __DIR__.'/permissions.php';
 
 // Only a Joomla administrator provisions a company. Public addresses may only
 // reference existing catalogues, never choose the scope of an authenticated user.
@@ -18,18 +20,18 @@ function createCompany(string $base,string $name,int $now):string {
     // Use fresh examples, never another company's contracts or payment links.
     $data=seed($now);
     $data['config']['company']=$name;
-    persist($path,$path.'/data.json',$data);
+    saveState($base,$company,$path.'/data.json',$data,null);
+    if (generation($base)!=='') privateWrite($path.'/company.ready','1');
     return $company;
 }
 function scheduledRuns(string $base):int {
     $count=0;
     $errors=0;
-    $paths=[''=>$base];
-    foreach (glob($base.'/companies/*',GLOB_ONLYDIR)?:[] as $path) {
-        $key=basename($path);
-        if (preg_match('/^[a-f0-9]{32}$/D',$key) && is_file($path.'/data.json') && !is_link($path)) $paths[$key]=$path;
+    if (generation($base)!=='' && backupDue($base)) {
+        try {backupTask($base,'daily');} catch (\Throwable $e) {$errors++;error_log('LocationXpress backup '.get_class($e));}
     }
-    foreach ($paths as $company=>$path) {
+    foreach (locations($base) as $key=>$path) {
+        $company=$key==='main'?'':$key;
         try {
             run($path,'tick',[],false,null,['company'=>$company]);
             if (is_file($path.'/channels.bin')) touch($path.'/cron.ok');
@@ -44,23 +46,37 @@ function scheduledRuns(string $base):int {
     return $count;
 }
 
-// One private, locked, atomically replaced snapshot per company.
+// Reads, writes and delivery attempts share one lock per enterprise.
 function run(string $dir,string $a,array $in,bool $admin,?int $time=null,array $ctx=[]):array|string {
     if (!is_dir($dir) && !@mkdir($dir,0700,true) && !is_dir($dir)) throw new \RuntimeException('Stockage privé inaccessible.');
+    $base=baseDir($dir);
+    $guard=gate($base);
+    $tenant=tenantKey($dir);
     $settings=is_file($dir.'/settings.php')?require $dir.'/settings.php':[];
     $lock=fopen($dir.'/write.lock','c');
     if (!$lock || !flock($lock,LOCK_EX)) throw new \RuntimeException('Verrou indisponible.');
     try {
         $path=$dir.'/data.json'; $now=$time??time();
+        if ($admin && isset($ctx['rights'])) authorizeAction($a,$ctx);
+        $settings['rights']=$ctx['rights']??RIGHTS;
         $square=new SquareGateway($dir,$ctx,$now);
         if ($a==='_oauth') return $square->callback($in);
         $vault=new Vault($dir,'Channels');
         $channels=$vault->read();
         if (str_starts_with($a,'channels.')) {
             check($admin,'Accès refusé.');
+            $previous=loadState($base,$tenant,$path);
+            $settings['brand']=$previous['config']??[];
             $info=manageChannels($vault,$channels,substr($a,9),$in,$settings,$ctx,$now);
             $info['cron']=is_file($dir.'/cron.ok')?filemtime($dir.'/cron.ok'):0;
             $info['sales']=$square->mode();
+            if ($a!=='channels.info' && (is_file($path) || generation($base)!=='')) {
+                $event=$previous;
+                $event['now']=$now;
+                auditChange($event,$a,$ctx['actor']??'Joomla');
+                $event['version']++;
+                saveState($base,$tenant,$path,$event,$previous);
+            }
             return ['result'=>$info];
         }
         $settings=channelSettings($settings,$channels);
@@ -68,8 +84,9 @@ function run(string $dir,string $a,array $in,bool $admin,?int $time=null,array $
         $settings['gateway']=$square;
         $settings['company']=$ctx['company']??'';
         $settings['site']??=$ctx['site']??'';
-        $exists=is_file($path);
-        $s=$exists?json_decode(file_get_contents($path),true,512,JSON_THROW_ON_ERROR):seed($now);
+        $stored=loadState($base,$tenant,$path);
+        $exists=$stored!==null;
+        $s=$stored??seed($now);
         $s['now']=$now;
         $before=$s;
         if ($a==='tick') $square->cron($s);
@@ -86,9 +103,25 @@ function run(string $dir,string $a,array $in,bool $admin,?int $time=null,array $
         } elseif (str_starts_with($a,'square.')) {
             check($admin,'Accès refusé.');
             $result=$square->settings(substr($a,7),$in,$s['jobs']);
+        } elseif ($a==='refundCheck') {
+            $id=(int)($in['id']??0);
+            check($admin && isset($s['jobs'][$id]) && pendingRefund($s['jobs'][$id]),'Aucun remboursement à vérifier.');
+            $retry=($in['confirmation']??'')==='REMBOURSER';
+            $result=['id'=>$id,'notice'=>checkRefund($s,$s['jobs'][$id],$square,$retry)];
         } else $result=action($s,$a,$in,$admin,$settings);
+        if ($a==='refund' && pendingRefund($s['jobs'][$result['id']])) {
+            // Durably reserve this exact request before any money can move.
+            $id=$result['id'];
+            check($square->payable($s['jobs'][$id]['gateway']),'Rétablissez la connexion Square avant de rembourser.');
+            auditChange($s,'refundStart',$ctx['actor']??'Personnel',$id);
+            $s['version']++;
+            saveState($base,$tenant,$path,$s,$stored);
+            $stored=loadState($base,$tenant,$path);
+            $result['notice']=checkRefund($s,$s['jobs'][$id],$square,true);
+        }
         if (!$readonly && $admin) tick($s);
         if (!$exists || !$readonly || $s!==$before) {
+            recordChange($s,$before,$a,$ctx,(int)($result['id']??$in['id']??0));
             $s['version']++;
             $keys=[];
             foreach ($s['messages'] as $key=>$m) {
@@ -96,20 +129,21 @@ function run(string $dir,string $a,array $in,bool $admin,?int $time=null,array $
                 $keys[]=$key;
                 $s['messages'][$key]['status']='Transmission à vérifier';
             }
-            persist($dir,$path,$s);
+            saveState($base,$tenant,$path,$s,$stored);
             if ($keys) {
+                $queued=$s;
                 deliver($s,$settings,$keys);
-                persist($dir,$path,$s);
+                saveState($base,$tenant,$path,$s,$queued);
             }
         }
         if (in_array($a,['tick','availability','_hook'],true)) return $result;
         return ['result'=>$result,'data'=>present($s,$admin,$in,$settings)];
     } finally {
-        flock($lock,LOCK_UN); fclose($lock);
+        flock($lock,LOCK_UN); fclose($lock); fclose($guard);
     }
 }
 function persist(string $dir,string $path,array $s):void {
-    $data=json_encode($s,JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+    $data=json_encode($s,JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION);
     $tmp=tempnam($dir,'lx-');
     if (file_put_contents($tmp,$data)!==strlen($data) || !rename($tmp,$path)) throw new \RuntimeException('Écriture impossible.');
 }

@@ -15,6 +15,16 @@ channels.key
 channels.bin
 cron.ok
 lx-data/
+lx-restore-*/
+*.lxb
+recovery.key
+recovery.status
+mysql.enabled
+company.ready
+cron-backup.ok
+configuration.php
+*.sql
+*.sql.gz
 access.json
 sessions-staff/
 sessions-demo/

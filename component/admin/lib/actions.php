@@ -2,6 +2,8 @@
 namespace LX;
 require_once __DIR__.'/domain.php';
 require_once __DIR__.'/providers.php';
+require_once __DIR__.'/finance.php';
+require_once __DIR__.'/brand.php';
 const PAYMENT_LABELS=['counter'=>'Paiement au comptoir','simulation'=>'Simulation','sandbox'=>'Square Sandbox','production'=>'Square · paiements réels','paused'=>'Paiements suspendus'];
 
 function updateProduct(array &$s,array $p,int $id):int {
@@ -61,6 +63,8 @@ function action(array &$s,string $a,array $in,bool $admin,array $settings):array
     }
     if ($admin) {
         switch($a) {
+            case 'branding':
+                applyBrand($s,$in);return [];
             case 'product':
                 return ['id'=>updateProduct($s,product($in),$id)];
             case 'import':
@@ -73,7 +77,7 @@ function action(array &$s,string $a,array $in,bool $admin,array $settings):array
                 return compact('id');
             case 'settings':
                 $s['config']=['percent'=>number($in['percent'],100),'tax'=>number($in['tax'],100),
-                    'company'=>field($in,'company',80,true),'address'=>field($in,'address',180)];
+                    'company'=>field($in,'company',80,true),'address'=>field($in,'address',180)]+array_intersect_key($s['config'],['logo'=>true]);
                 return [];
             case 'create':
                 $binding=isset($settings['gateway'])?$settings['gateway']->binding():['env'=>'simulation'];
@@ -135,11 +139,16 @@ function action(array &$s,string $a,array $in,bool $admin,array $settings):array
     }
     check($admin,'Accès réservé au personnel.');
     switch ($a) {
+        case 'deposit':
+            deposit($s,$j,$in);break;
+        case 'refund':
+            prepareRefund($s,$j,$in);break;
         case 'move':
             $dest=field($in,'dest');
             $choices=['quote'=>['order','booked','cancel'],'order'=>['booked','active','cancel'],'booked'=>['active','cancel'],'sale'=>['cancel']];
             check(in_array($dest,$choices[$state]??[],true),'Changement de statut impossible.');
             if ($dest==='cancel') {
+                check(!held($j),'Réglez d’abord le dépôt de garantie.');
                 check(!paid($j) && !billed($j),'Dossier déjà payé ou facturé.');
                 if ($j['sale']) foreach ($j['lines'] as $l) $s['products'][$l['pid']]['saleStock']+=$l['qty'];
             }
@@ -198,10 +207,22 @@ function present(array $s,bool $admin,array $in,array $settings):array {
         elseif ($p['stock']>0) $out['products'][$pid]=array_intersect_key($p,array_flip(['name','id','cat','details','pic','free','sku']));
     }
     if ($admin) {
+        $rights=$settings['rights']??RIGHTS;
+        $out['rights']=$rights;
         $out['payments']=$gateway?->info();
+        if (!in_array('audit',$rights,true)) unset($s['events']);
+        elseif (isset($s['events'])) $s['events']=array_slice($s['events'],-500);
+        if (!in_array('links',$rights,true)) {
+            foreach ($s['jobs'] as &$contract) {
+                unset($contract['token']);
+                if ($contract['pending']) $contract['pending']=['processing'=>true];
+            }
+            unset($contract);
+        }
         $out['canManageChannels']=!empty($settings['canManageChannels']);
         $out['reminderChannels']=array_values(array_filter(['email','sms'],fn($key)=>deliveryMode($settings,$key)==='client' && ($settings['reminders_'.$key]??true)));
         foreach ($s['jobs'] as &$item) {
+            publicFinance($item,true);
             if ($item['sale']) $item['payable']=$item['state']==='sale' && $item['total']>paid($item) &&
                 ($item['gateway']['env']??'')==='production' && $gateway?->payable($item['gateway']) && $s['now']<after($item['end'],30);
         }
@@ -220,6 +241,7 @@ function present(array $s,bool $admin,array $in,array $settings):array {
         if (!$out['disabled'] && !$j['pending']) foreach (['half','day','balance'] as $kind) {
             try {$out['options'][]=paymentRequest($s,$j,$kind);} catch (\DomainException) {}
         }
+        publicFinance($j,false);
         unset($j['note'],$j['driver'],$j['delivery'],$j['token'],$j['cid'],$j['gateway']);
         $j['pending']=$j['pending']?['url'=>$j['pending']['url']]:null;
         $out['job']=$j; $out['labels']=LABEL;

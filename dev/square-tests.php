@@ -20,6 +20,13 @@ if ($company!=='') $dir=LX\companyPath($base,$company);
 $api=['paid'=>false,'wrong'=>false,'amount'=>0,'calls'=>[],'refreshes'=>0,'num'=>0];
 $transport=function($method,$url,$headers,$body)use(&$api,&$t){
     $path=parse_url($url,PHP_URL_PATH); $api['calls'][]=$method.' '.$url;
+    if($path==='/v2/refunds'){
+        $api['keys'][]=$body['idempotency_key'];
+        $api['refund']=['id'=>'r'.count($api['keys']),'location_id'=>'CA','payment_id'=>$body['payment_id'],'amount_money'=>$body['amount_money']];
+        if (!empty($api['timeout'])) throw new RuntimeException('Timeout simulé');
+        return ['refund'=>$api['refund']+['status'=>$api['refundStatus']??'PENDING']];
+    }
+    if(str_starts_with($path,'/v2/refunds/'))return ['refund'=>['status'=>'COMPLETED']+$api['refund']];
     if($path==='/oauth2/token'){
         if($body['grant_type']==='refresh_token')$api['refreshes']++;
         return ['merchant_id'=>'shop','access_token'=>'test-access-only','refresh_token'=>'test-renew-only','expires_at'=>date(DATE_ATOM,$t+30*86400)];
@@ -141,6 +148,28 @@ cmd('verify',$private,false);
 $paid=cmd('verify',$private,false)['data']['job'];
 test(count($paid['payments'])===1 && count($paid['bills'])===1 && $paid['bills'][0]['amount']===$record['total'],'vente Square simulée, un seul encaissement et une facture');
 refused(fn()=>cmd('checkout',$checkout,false),'second paiement de la vente refusé');
+$refund=['id'=>$record['id'],'value'=>'30','reason'=>'Motif privé','ref'=>$paid['payments'][0]['ref'],'confirmed'=>true];
+refused(fn()=>cmd('refund',$refund),'confirmation explicite du remboursement Square');
+$refund['confirmation']='REMBOURSER';
+refused(fn()=>cmd('refund',$refund,true,['rights'=>['billing']]),'autorisation de remboursement distincte');
+$api['timeout']=true;
+$d=cmd('refund',$refund)['data']['jobs'][$record['id']];
+test($d['refunds'][0]['status']==='pending' && !isset($d['refunds'][0]['key']),'demande conservée en cas de coupure réseau');
+refused(fn()=>cmd('refund',$refund),'second remboursement bloqué pendant la vérification');
+refused(fn()=>cmd('square.disconnect',$prod),'déconnexion refusée avant le rapprochement');
+$api['timeout']=false;
+cmd('tick',[],false);
+test(count($api['keys'])===1,'aucune répétition automatique d’un ordre incertain');
+cmd('refundCheck',$refund);
+test(count($api['keys'])===2 && $api['keys'][0]===$api['keys'][1],'reprise avec une clé identique');
+cmd('tick',[],false);cmd('tick',[],false);
+$view=cmd('read',$private,false)['data'];
+$credit=$view['job']['refunds'][0];
+test($credit['amount']===3000 && $credit['status']==='complete' && isset($credit['credit']) && !isset($credit['reason'],$credit['provider']) && empty($view['options']),'avoir et remboursement partiel sans rouvrir le solde');
+refused(fn()=>cmd('refund',['value'=>(string)($record['total']/100)]+$refund),'plafond du remboursement appliqué');
+$api['refundStatus']='REJECTED';
+$d=cmd('refund',$refund)['data']['jobs'][$record['id']];
+test($d['refunds'][1]['status']==='failed' && empty($d['refunds'][1]['credit']),'aucun avoir en cas de refus');
 $t+=7*86400;cmd('tick',[],false);
 test($api['refreshes']===1,'renouvellement périodique du jeton');
 cmd('square.pause',$prod);
@@ -153,11 +182,12 @@ test(str_starts_with($auth['redirect'],'https://connect.squareupsandbox.com/') &
 cmd('_oauth',$auth);cmd('square.disconnect',$sandbox);
 test(in_array('POST https://connect.squareupsandbox.com/oauth2/revoke',$api['calls'],true),'déconnexion locale révoquée chez le fournisseur simulé');
 foreach (['square.bin','square.key','data.json','write.lock'] as $f)unlink($dir.'/'.$f);
+if (is_file($dir.'/storage.lock')) unlink($dir.'/storage.lock');
 rmdir($dir);
 if ($company!=='') {
     $sample=LX\createCompany($base,'Exemple',$t);
     $folder=LX\companyPath($base,$sample);
     test(LX\scheduledRuns($base)===2 && is_file($folder.'/write.lock'),'tâche périodique du site et de chaque entreprise');
     foreach ([$folder,$base] as $path) foreach (['data.json','write.lock'] as $file) unlink($path.'/'.$file);
-    rmdir($folder);rmdir($base.'/companies');rmdir($base);
+    unlink($base.'/storage.lock');rmdir($folder);rmdir($base.'/companies');rmdir($base);
 }

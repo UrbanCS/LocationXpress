@@ -117,5 +117,5 @@ function cmdSale(string $dir,int $t):array {
     $id=$r['result']['id'];$j=$r['data']['jobs'][$id];
     return run($dir,'checkout',['id'=>$id,'token'=>$j['token'],'end'=>$j['end'],'amount'=>$j['total'],'kind'=>'balance','simulate'=>true],false,$t)['data'];
 }
-foreach(['write.lock','data.json','test.xlsx'] as $file) unlink($dir.'/'.$file);
+foreach(['storage.lock','write.lock','data.json','test.xlsx'] as $file) unlink($dir.'/'.$file);
 rmdir($dir);

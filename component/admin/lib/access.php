@@ -5,15 +5,17 @@ require_once __DIR__.'/store.php';
 // Stored outside the document root, separate from rental data and Square credentials.
 function accessRegistry(string $dir,callable $work):array {
     if (!is_dir($dir) && !@mkdir($dir,0700,true) && !is_dir($dir)) throw new \RuntimeException('Stockage indisponible.');
+    $guard=gate($dir);
     $lock=fopen($dir.'/access.lock','c');
     if (!$lock || !flock($lock,LOCK_EX)) throw new \RuntimeException('Verrou indisponible.');
     try {
         $path=$dir.'/access.json';
-        $db=is_file($path)?json_decode(file_get_contents($path),true,12,JSON_THROW_ON_ERROR):['people'=>[],'limits'=>[]];
+        $stored=loadState($dir,'staff',$path);
+        $db=$stored??['people'=>[],'limits'=>[]];
         $before=$db;
         try {return $work($db);}
-        finally {if ($db!==$before) persist($dir,$path,$db);}
-    } finally {flock($lock,LOCK_UN);fclose($lock);}
+        finally {if ($db!==$before) saveState($dir,'staff',$path,$db,$stored);}
+    } finally {flock($lock,LOCK_UN);fclose($lock);fclose($guard);}
 }
 
 function staffId(array $in):string {
@@ -22,14 +24,37 @@ function staffId(array $in):string {
     return $id;
 }
 
-function staffAdmin(string $dir,string $action,array $in,bool $authorized,int $now):array {
+function selectedRights(array $in):array {
+    $names=$in['rights']??[];
+    check(is_array($names) && count($names)<=count(RIGHTS),'Autorisations invalides.');
+    foreach ($names as $name) check(is_string($name) && in_array($name,RIGHTS,true),'Autorisation inconnue.');
+    return array_values(array_unique($names));
+}
+function staffAdmin(string $dir,string $action,array $in,bool $authorized,int $now,string $scope='',string $actor='Joomla'):array {
     check($authorized,'Accès réservé au super utilisateur.');
-    return accessRegistry($dir,function (&$db) use($dir,$action,$in,$now) {
+    return accessRegistry($dir,function (&$db) use($dir,$action,$in,$now,$scope,$actor) {
         $out=[];
+        if ($scope!=='') {
+            $owner=$db['people'][$actor]??[];
+            check(!empty($owner['square']) && ($owner['company']??null)===$scope &&
+                in_array($action,['list','invite','rights','disable'],true),'Accès réservé au responsable de l’entreprise.');
+        }
         if ($action!=='list') {
             $login=staffId($in);
             $person=$db['people'][$login]??null;
+            if ($scope!=='' && $person) check(!empty($person['employee']) && $person['company']===$scope,'Accès non disponible.');
             if ($action==='invite') {
+                if (!$person && ($scope!=='' || !empty($in['attach']) || !empty($in['employee']))) {
+                    check(count($db['people'])<100,'Limite de comptes atteinte.');
+                    $team=$scope;
+                    if ($scope==='' && !empty($in['attach'])) {
+                        $target=$db['people'][field($in,'attach',40,true)]??null;
+                        check(!empty($target['company']) && empty($target['employee']),'Sélectionnez le responsable de l’entreprise.');
+                        $team=$target['company'];
+                    }
+                    $person=['login'=>$login,'name'=>field($in,'name',60,true),'password'=>null,'auth'=>null,'square'=>false,
+                        'employee'=>true,'company'=>$team,'rights'=>selectedRights($in),'revision'=>null];
+                }
                 check(!$person || ($in['revision']??null)===$person['revision'],'Cet identifiant existe déjà. Actualisez la liste.');
                 check($person || count($db['people'])<100,'Limite de comptes atteinte.');
                 $code=bin2hex(random_bytes(16));
@@ -37,7 +62,12 @@ function staffAdmin(string $dir,string $action,array $in,bool $authorized,int $n
                 $person['invitation']=hash('sha256',$code);
                 $person['until']=$now+86400;
                 $out=compact('login','code');
+            } elseif ($action==='rights') {
+                check(!empty($person['employee']) && ($in['revision']??null)===$person['revision'],'Actualisez les droits du personnel.');
+                $person['rights']=selectedRights($in);
+                if ($person['auth']) $person['auth']=token();
             } elseif (in_array($action,['grantSquare','revokeSquare'],true)) {
+                check(empty($person['employee']),'Un employé ne peut pas devenir titulaire du compte Square.');
                 check($person && ($in['revision']??null)===$person['revision'],'Actualisez la liste des accès.');
                 $grant=$action==='grantSquare';
                 check($grant!==($person['square']??false),'Le droit Square a déjà changé.');
@@ -56,10 +86,14 @@ function staffAdmin(string $dir,string $action,array $in,bool $authorized,int $n
             } else throw new \DomainException('Opération inconnue.');
             $person['revision']=token();
             $db['people'][$login]=$person;
+            $db['history'][]=['at'=>$now,'actor'=>$actor,'op'=>$action,'login'=>$login,
+                'company'=>$person['company']??'','rights'=>$person['rights']??[]];
         }
+        $out['history']=array_slice(array_values(array_filter($db['history']??[],fn($e)=>$scope==='' || $e['company']===$scope)),-150);
         $out['people']=[];
         foreach ($db['people'] as $p) {
-            $out['people'][]=array_intersect_key($p,array_flip(['name','login','revision','until','company','square']))+
+            if ($scope!=='' && (empty($p['employee']) || $p['company']!==$scope)) continue;
+            $out['people'][]=array_intersect_key($p,array_flip(['name','login','revision','until','company','square','employee','rights']))+
                 ['active'=>!empty($p['password'])];
         }
         return $out;
@@ -72,6 +106,7 @@ function staffSession(string $dir,array $session,int $now):array {
         $p=$db['people'][$session['login']]??null;
         if (!$p || !$p['auth'] || !hash_equals($p['auth'],$session['auth'])) return [];
         return ['login'=>$p['login'],'name'=>$p['name'],'company'=>$p['company']??'',
+            'rights'=>!empty($p['employee'])?($p['rights']??[]):(!empty($p['square'])?RIGHTS:STAFF_RIGHTS),
             'square'=>!empty($p['company']) && !empty($p['square'])];
     });
 }
