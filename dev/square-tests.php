@@ -14,6 +14,9 @@ function refused(callable $work,string $title):void {
 }
 $t=stamp('2026-12-14T09:00');
 $dir=sys_get_temp_dir().'/lx-square-test-'.bin2hex(random_bytes(6));
+$base=$dir;
+$company=in_array('--company',$argv,true)?LX\createCompany($base,'Loueur de test',$t):'';
+if ($company!=='') $dir=LX\companyPath($base,$company);
 $api=['paid'=>false,'wrong'=>false,'amount'=>0,'calls'=>[],'refreshes'=>0,'num'=>0];
 $transport=function($method,$url,$headers,$body)use(&$api,&$t){
     $path=parse_url($url,PHP_URL_PATH); $api['calls'][]=$method.' '.$url;
@@ -41,7 +44,7 @@ $transport=function($method,$url,$headers,$body)use(&$api,&$t){
     if($method==='DELETE')return ['cancelled_order_id'=>'order'.$api['num']];
     throw new Exception('Appel inattendu');
 };
-$ctx=['site'=>'https://example.invalid/','session'=>'session-1','manager'=>true,'transport'=>$transport];
+$ctx=['company'=>$company,'site'=>'https://example.invalid/','session'=>'session-1','manager'=>true,'transport'=>$transport];
 function cmd(string $op,array $data=[],bool $admin=true,array $overrides=[]):mixed {
     global $dir,$t,$ctx;
     if ($admin && !str_starts_with($op,'_')) {
@@ -52,7 +55,7 @@ function cmd(string $op,array $data=[],bool $admin=true,array $overrides=[]):mix
 $prod=['env'=>'production'];
 $app=$prod+['client'=>'sq0idp-testclient','secret'=>'fake-test-only-secret','signature'=>'test-webhook-only'];
 refused(fn()=>cmd('square.configure',$app,false),'aucune configuration publique');
-refused(fn()=>cmd('square.configure',$app,true,['manager'=>false]),'réservé à la direction Joomla');
+refused(fn()=>cmd('square.configure',$app,true,['manager'=>false]),'configuration interdite sans autorisation');
 refused(fn()=>cmd('square.configure',['env'=>'sandbox']+$app),'identifiants de production refusés en test');
 $r=cmd('square.configure',$app);
 test(!str_contains(json_encode($r),$app['secret']) && !str_contains(file_get_contents($dir.'/square.bin'),$app['secret']),'clés absentes de la réponse et chiffrées au repos');
@@ -73,6 +76,9 @@ $auth=authorize('production');
 test(cmd('_oauth',$auth)==='connected','échange du code et récupération des établissements');
 refused(fn()=>cmd('_oauth',$auth),'rejeu de code refusé');
 $d=cmd('read')['data'];$x=$d['payments']['production'];
+$catalog='https://example.invalid/index.php?option=com_locationxpress'.($company?'&company='.$company:'');
+$expectedCallback='https://example.invalid/'.($company?'gestion/?':'administrator/index.php?option=com_locationxpress&').'lx=oauth&env=production';
+test($x['callback']===$expectedCallback && $x['webhook']===$catalog.'&lx=hook&env=production','redirection et notification dans le bon espace');
 test(!str_contains(json_encode($d),'test-access-only') && !str_contains(json_encode($d),'test-renew-only'),'aucun jeton livré au navigateur');
 test(array_keys($x['locations'])===['CA'],'seul établissement actif CAD acceptant les cartes');
 refused(fn()=>cmd('square.select',$prod+['location'=>'USD']),'établissement non autorisé refusé');
@@ -88,11 +94,13 @@ refused(fn()=>cmd('create',$job),'dossier réel soumis au consentement du person
 $res=cmd('create',$job+['realOrder'=>true,'paymentMode'=>'production']);
 $id=$res['result']['id'];$j=$res['data']['jobs'][$id];
 $link=['id'=>$id,'token'=>$j['token']];
+test(LX\linkFor($ctx,$j)===$catalog.'#dossier/'.$id.'/'.$j['token'],'bonne entreprise dans le lien du document');
 $detail=cmd('read',$link,false)['data'];
 $pay=$link+$detail['options'][0]+['end'=>$j['end'],'paymentMode'=>'production'];
 refused(fn()=>cmd('checkout',$pay+['simulate'=>true],false),'simulation impossible sur un vrai dossier');
 $r=cmd('checkout',$pay,false);
 test(isset($r['result']['redirect']) && !str_contains(json_encode($api['last']),$link['token']) && $r['data']['job']['end']===$j['end'],'redirection sans lien privé ni prolongation anticipée');
+test($api['last']['checkout_options']['redirect_url']===$catalog.'&lx=return','retour de paiement vers le catalogue de l’entreprise');
 refused(fn()=>cmd('checkout',$pay,false),'double checkout refusé');
 refused(fn()=>cmd('square.disconnect',$prod),'déconnexion interdite pendant un paiement');
 test(count(cmd('verify',$link,false)['data']['job']['payments'])===0,'retour non payé sans effet');
@@ -132,3 +140,10 @@ cmd('_oauth',$auth);cmd('square.disconnect',$sandbox);
 test(in_array('POST https://connect.squareupsandbox.com/oauth2/revoke',$api['calls'],true),'déconnexion locale révoquée chez le fournisseur simulé');
 foreach (['square.bin','square.key','data.json','write.lock'] as $f)unlink($dir.'/'.$f);
 rmdir($dir);
+if ($company!=='') {
+    $sample=LX\createCompany($base,'Exemple',$t);
+    $folder=LX\companyPath($base,$sample);
+    test(LX\scheduledRuns($base)===2 && is_file($folder.'/write.lock'),'tâche périodique du site et de chaque entreprise');
+    foreach ([$folder,$base] as $path) foreach (['data.json','write.lock'] as $file) unlink($path.'/'.$file);
+    rmdir($folder);rmdir($base.'/companies');rmdir($base);
+}

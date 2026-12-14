@@ -1,6 +1,6 @@
 # Vérification de la démo LocationXpress
 
-**13 décembre 2026 · Joomla · Version 1.2.1**
+**13 décembre 2026 · Joomla · Version 1.3.0**
 
 [Gestion](https://locationxpress.ca/gestion/) · [Démo sans compte](https://locationxpress.ca/gestion/demo/) · [Accès du personnel](https://locationxpress.ca/administrator/index.php?option=com_locationxpress#acces) · [Catalogue public](https://locationxpress.ca/index.php?option=com_locationxpress) · [Paiements](https://locationxpress.ca/administrator/index.php?option=com_locationxpress#paiements)
 
@@ -10,7 +10,8 @@ La démo est installée. Le compte Square du client n’est pas connecté. Les c
 
 | Exigence | État | Vérification et limite |
 | --- | --- | --- |
-| Accès du personnel | Déployé | Connexion autonome, invitations à usage unique, modification de mot de passe, expiration et désactivation. Clés Square et gestion des comptes réservées à Joomla. |
+| Accès du personnel | Déployé | Connexion autonome, invitations à usage unique, modification de mot de passe, expiration et désactivation. Gestion des comptes réservée à Joomla. |
+| Gestion Square par entreprise | Déployée | Droit accordé au compte invité avant activation, avec ses propres dossiers et son catalogue. Connexion effective du commerçant à valider avec ses clés. |
 | Démo sans compte | Déployée | Le menu DEMONSTRATION ouvre un tableau de bord isolé. Deux sessions distinctes testées en ligne. Le catalogue principal reste séparé. |
 | Import de l’inventaire | Fonctionnel en démo | CSV et XLSX au comptoir, CSV de test dans la démo publique, lecture des quantités et tarifs, détection de doublons et annulation du lot en cas d’erreur. Aucun export du client fourni. |
 | Commande client | Fonctionnel en démo | Conversion soumission → commande → réservation testée. |
@@ -38,6 +39,6 @@ La démo est installée. Le compte Square du client n’est pas connecté. Les c
 
 ## Preuves reproductibles
 
-Les commandes `php dev/tests.php`, `php dev/square-tests.php` et `node dev/portal-tests.mjs` exécutent respectivement 42, 36 et 31 contrôles sur des données temporaires. La suite du portail lance un serveur local et teste notamment la connexion, la révocation, la protection des formulaires et les données fictives de la démo. Les appels au fournisseur de paiement sont simulés localement. Les essais incluent la signature des notifications, le refus d’un montant différent, une notification en double, les délais de paiement et l’isolement des contrats de démonstration.
+Les commandes `php dev/tests.php`, `php dev/square-tests.php`, `php dev/square-tests.php --company` et `node dev/portal-tests.mjs` exécutent respectivement 42, 39, 40 et 47 contrôles sur des données temporaires. La suite du portail lance un serveur local et teste notamment la connexion, la révocation, la protection des formulaires et les données fictives de la démo. Les appels au fournisseur de paiement sont simulés localement. Les essais incluent la signature des notifications, le refus d’un montant différent, une notification en double, les délais de paiement et l’isolement des contrats de démonstration.
 
 La feuille de route de la rencontre évoque aussi des intégrations comptables, GPS, marketing et un portail complet par client. Elles ne figurent pas parmi les fonctions livrées dans cette phase. Le lien individuel est limité au dossier concerné.

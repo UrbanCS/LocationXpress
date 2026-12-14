@@ -48,7 +48,12 @@ function portal(string $dir,bool $demo,bool $local=false):void {
         return;
     }
     if ($member) {
-        serve($dir,'/',true,$csrf,$member['name'],false,$local?'http://127.0.0.1:8912/':'https://locationxpress.ca/','staff');
+        serve($dir,'/',true,$csrf,$member['name'],$member['square'],
+            $local?'http://127.0.0.1:8912/':'https://locationxpress.ca/','staff',$member['company']);
+        return;
+    }
+    if (($_GET['lx']??'')==='oauth') {
+        header('Location: /gestion/?connexion&expired=1',true,303);
         return;
     }
     if ($post && $task==='') {
@@ -61,7 +66,7 @@ function portal(string $dir,bool $demo,bool $local=false):void {
     $personal=$ready && !isset($_GET['connexion']) && !isset($_GET['activation']);
     $activate=$personal || isset($_GET['activation']);
     $login=$personal?$match[1]:'';
-    $error='';
+    $error=isset($_GET['expired'])?'Session expirée. Reconnectez-vous et relancez la connexion Square.':'';
     if ($post) {
         try {
             check($task===($activate?'activate':'login'),'Actualisez la page.');

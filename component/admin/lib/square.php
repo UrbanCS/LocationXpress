@@ -39,7 +39,11 @@ final class SquareGateway {
     }
     private function endpoint(string $env,bool $hook=false):string {
         $base=$this->v['apps'][$env]['site']??$this->site;
-        return $base.($hook?'/':'/administrator/').'index.php?option=com_locationxpress&lx='.($hook?'hook':'oauth').'&env='.$env;
+        $company=$this->ctx['company']??'';
+        if ($hook) return $base.catalogPath($company).'&lx=hook&env='.$env;
+        // Company authorization is bound to the signed-in staff session and its one-use state.
+        if ($company!=='') return $base.'/gestion/?lx=oauth&env='.$env;
+        return $base.'/administrator/index.php?option=com_locationxpress&lx=oauth&env='.$env;
     }
     public function mode():string {return $this->v['mode'];}
     public function info():?array {
@@ -125,7 +129,7 @@ final class SquareGateway {
         return $env;
     }
     public function settings(string $op,array $in,array $jobs):array {
-        check(!empty($this->ctx['manager']),'Seul un super utilisateur Joomla peut configurer Square.');
+        check(!empty($this->ctx['manager']),'Cet accès ne permet pas de configurer Square.');
         $env=$this->environment($in);
         $pending=array_filter($jobs,fn($j)=>($j['pending']['env']??'')===$env);
         $a=&$this->v['apps'][$env]; $a??=[];
@@ -216,7 +220,7 @@ final class SquareGateway {
         $res=$this->send($env,'/v2/online-checkout/payment-links',[
             'idempotency_key'=>$key,
             'quick_pay'=>['name'=>'L-'.$j['id'].' · '.$name,'price_money'=>['amount'=>$p['amount'],'currency'=>'CAD'],'location_id'=>$b['location']],
-            'checkout_options'=>['redirect_url'=>$this->v['apps'][$env]['site'].'/index.php?option=com_locationxpress&lx=return','allow_tipping'=>false]]);
+            'checkout_options'=>['redirect_url'=>$this->v['apps'][$env]['site'].catalogPath($this->ctx['company']??'').'&lx=return','allow_tipping'=>false]]);
         $l=$res['payment_link']??[];
         check(!empty($l['order_id']) && !empty($l['id']) && str_starts_with($l['url']??'','https://'),'Lien de paiement Square absent.');
         return $b+['link'=>$l['id'],'order'=>$l['order_id'],'url'=>$l['url'],'created'=>$this->now];

@@ -1,7 +1,7 @@
 <?php
 namespace LX;
 require_once __DIR__.'/access.php';
-const LX_VERSION='1.2.1';
+const LX_VERSION='1.3.0';
 
 function inviteCookie(string $value,bool $local=false):void {
     setcookie($local?'LXActivation':'__Host-LXActivation',$value,['path'=>'/','httponly'=>true,'samesite'=>'Lax',
@@ -17,23 +17,39 @@ function privateHeaders():void {
     header("Content-Security-Policy: default-src 'self'; frame-ancestors 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'");
 }
 
-function serve(string $dir,string $root,bool $admin,string $csrf,string $user,bool $manager=false,string $site='',string $area='joomla'):void {
+function serve(string $dir,string $root,bool $admin,string $csrf,string $user,bool $manager=false,string $site='',string $area='joomla',string $company=''):void {
     privateHeaders();
-    $ctx=['site'=>$site,'manager'=>$admin && $manager,'session'=>hash('sha256',$csrf)];
-    $route=$area==='joomla'?($_GET['lx']??''):'';
+    $storage=$dir;
+    if (isset($_GET['company'])) {
+        if ($area!=='joomla' || $admin || !is_string($_GET['company']) || $_GET['company']==='') {
+            http_response_code(404);return;
+        }
+        $company=$_GET['company'];
+    }
+    if ($company!=='') {
+        try {$storage=companyPath($dir,$company);}
+        catch (\DomainException) {http_response_code(404);return;}
+        if (is_link($storage) || !is_file($storage.'/data.json')) {http_response_code(404);return;}
+        if (!$admin) $csrf=hash_hmac('sha256','company:'.$company,$csrf);
+    }
+    $joomlaManager=$admin && $manager && $area==='joomla' && $company==='';
+    $squareManager=$joomlaManager || ($area==='staff' && $admin && $company!=='' && $manager);
+    $ctx=['site'=>$site,'manager'=>$squareManager,'company'=>$company,'session'=>hash('sha256',$csrf)];
+    $route=$area==='demo'?'':($_GET['lx']??'');
     if ($route==='oauth' && $admin && $_SERVER['REQUEST_METHOD']==='GET') {
         $status='failed';
-        try {$status=run($dir,'_oauth',$_GET,true,null,$ctx);}
+        try {if ($squareManager) $status=run($storage,'_oauth',$_GET,true,null,$ctx);}
         catch (\Throwable) {}
         $env=($_GET['env']??'')==='production'?'production':'sandbox';
-        header('Location: '.$root.'administrator/index.php?option=com_locationxpress#paiements/'.$env.'/'.$status,true,303);
+        $destination=$area==='staff'?'gestion/':'administrator/index.php?option=com_locationxpress';
+        header('Location: '.$root.$destination.'#paiements/'.$env.'/'.$status,true,303);
         return;
     }
     if ($route==='hook' && !$admin && $_SERVER['REQUEST_METHOD']==='POST') {
         try {
             $raw=file_get_contents('php://input',false,null,0,1000001);
             check(strlen($raw)<=1000000,'Notification trop volumineuse.');
-            run($dir,'_hook',['body'=>$raw,'env'=>$_GET['env']??'',
+            run($storage,'_hook',['body'=>$raw,'env'=>$_GET['env']??'',
                 'signature'=>$_SERVER['HTTP_X_SQUARE_HMACSHA256_SIGNATURE']??''],false,null,$ctx);
             http_response_code(204);
         } catch (\DomainException $e) {
@@ -59,7 +75,7 @@ function serve(string $dir,string $root,bool $admin,string $csrf,string $user,bo
                 require_once __DIR__.'/demo.php';
                 $payload=runDemo($_SESSION,$a,$in,$admin,time());
             } elseif (str_starts_with($a,'access.')) {
-                $result=staffAdmin($dir,substr($a,7),$in,$area==='joomla' && $ctx['manager'],time());
+                $result=staffAdmin($dir,substr($a,7),$in,$joomlaManager,time());
                 if (isset($result['code']) && !empty($in['here'])) {
                     inviteCookie($result['login'].'.'.$result['code'],PHP_SAPI==='cli-server');
                     unset($result['code']);
@@ -71,7 +87,7 @@ function serve(string $dir,string $root,bool $admin,string $csrf,string $user,bo
                 $_SESSION=$updated;
                 $payload=['result'=>[]];
             } else {
-                $payload=run($dir,$a,$in,$admin,null,$ctx);
+                $payload=run($storage,$a,$in,$admin,null,$ctx);
             }
             echo json_encode($payload,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
         } catch (\DomainException $e) {
@@ -92,7 +108,7 @@ function serve(string $dir,string $root,bool $admin,string $csrf,string $user,bo
 <title><?=$title?> · LocationXpress</title>
 <link rel="stylesheet" href="<?=$assets?>style.css?v=<?=$version?>">
 <script defer src="<?=$assets?>app.js?v=<?=$version?>"></script></head>
-<body data-area="<?=$area?>" data-root="<?=htmlspecialchars($root,ENT_QUOTES)?>" data-admin="<?=$admin?'1':'0'?>" data-token="<?=htmlspecialchars($csrf,ENT_QUOTES)?>" data-user="<?=htmlspecialchars($user,ENT_QUOTES)?>">
+<body data-company="<?=$company?>" data-area="<?=$area?>" data-root="<?=htmlspecialchars($root,ENT_QUOTES)?>" data-admin="<?=$admin?'1':'0'?>" data-token="<?=htmlspecialchars($csrf,ENT_QUOTES)?>" data-user="<?=htmlspecialchars($user,ENT_QUOTES)?>">
 <div id="app"><p class="loading">Chargement de LocationXpress…</p></div>
 <dialog id="dialog"></dialog><div id="toast" role="status" aria-live="polite"></div>
 </body></html>

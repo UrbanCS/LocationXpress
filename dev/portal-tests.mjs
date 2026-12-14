@@ -30,7 +30,7 @@ function visitor(){
    const text=await res.text();
    const token=text.match(/(?:data-token=|name="csrf" value=)"([a-f0-9]+)"/)?.[1];
    if(token)csrf[path]=token;
-   return {status:res.status,text,...(res.headers.get('content-type')?.includes('application/json')?JSON.parse(text):{})}
+   return {status:res.status,location:res.headers.get('location'),text,...(res.headers.get('content-type')?.includes('application/json')?JSON.parse(text):{})}
  }
  function api(path,action,args={},token=csrf[path]){
    return req(path,{method:'POST',headers:{'Content-Type':'application/json','X-LX-Token':token||''},body:JSON.stringify({action,...args})})
@@ -104,6 +104,55 @@ try{
  ok((await a.api(demo,'square.connect')).status===422 && (await a.api(demo,'access.list')).status===422,'actions administratives indisponibles dans la démo');
  await a.form(demo,'reset');await a.req(demo);
  ok((await a.api(demo,'read')).data.config.company===original.config.company,'réinitialisation de la démo');
+ // Exercise a pending invitation before and after delegating Square.
+ const owner=visitor(),other=visitor(),publicClient=visitor();
+ const newBusiness=async login=>{
+   const invitation=(await a.api(admin,'access.invite',{login,name:'Entreprise '+login})).result;
+   const p=invitation.people.find(x=>x.login===login);
+   const res=await a.api(admin,'access.grantSquare',p);
+   if (!res.result)throw Error(res.status+' '+res.error);
+   return {...res.result.people.find(x=>x.login===login),code:invitation.code,initial:p}
+ };
+ const company=await newBusiness('loueur'),second=await newBusiness('atelier');
+ ok(company.square && company.company!==second.company && !company.active && company.initial.until===company.until,'espaces indépendants sans remplacer le code ni activer les comptes');
+ ok((await a.api(admin,'access.grantSquare',company.initial)).status===422,'aucun doublon si la permission a changé');
+ const start=async (browser,p)=>{
+    await browser.req(activate);
+    const res=await browser.form(activate,'activate',{login:p.login,code:p.code,...pass});
+    if(res.status!==303)throw Error('Échec de l’activation du compte entreprise');
+    return browser.req(home)
+ };
+ const ownerPage=await start(owner,company);await start(other,second);
+ ok(ownerPage.text.includes('data-company="'+company.company+'"'),'invitation initiale valide, compte rattaché côté serveur');
+ const main=(await a.api(admin,'read')).data;
+ const own=(await owner.api(home,'read')).data;
+ const distinct=(await other.api(home,'read')).data;
+ ok(own.config.company==='Entreprise loueur' && own.mode==='simulation' && own.jobs[1115].token!==main.jobs[1115].token && own.jobs[1115].token!==distinct.jobs[1115].token,'dossiers fictifs générés séparément');
+ const sq=own.payments.sandbox;
+ ok(sq.callback.endsWith('/gestion/?lx=oauth&env=sandbox') && sq.webhook.includes('&company='+company.company+'&lx=hook') && !sq.connected,'retour OAuth personnel et URL de notification propre');
+ ok((await owner.api(home,'access.list')).status===422 && (await owner.api(home,'access.grantSquare',second)).status===422,'aucune gestion des accès déléguée');
+ ok((await owner.req(home+'?company='+second.company)).status===404 && (await owner.req(home+'?company=')).status===404,'aucune sélection de l’entreprise par URL dans la gestion');
+ const declined=await owner.req(home+'?lx=oauth&env=sandbox&state=incorrect');
+ ok(declined.status===303 && declined.location==='/gestion/#paiements/sandbox/failed','rejet OAuth et retour au bon écran hors Joomla');
+ const changed=await owner.api(home,'square.pause',{company:second.company,env:'sandbox',version:own.version});
+ ok(changed.data?.mode==='paused' && (await other.api(home,'read')).data.mode==='simulation' && (await a.api(admin,'read')).data.mode==='simulation','réglage de paiement limité à la société connectée');
+ const companyPath=x=>front+'?option=com_locationxpress&company='+x.company;
+ const catA=companyPath(company),catB=companyPath(second);
+ await publicClient.req(catA);await publicClient.req(catB);
+ const pubA=(await publicClient.api(catA,'read')).data;
+ ok(pubA.config.company===own.config.company && !pubA.payments && !pubA.jobs && !pubA.customers,'catalogue entreprise sans données de gestion');
+ const jobA={id:1115,token:own.jobs[1115].token};
+ ok((await publicClient.api(catA,'read',jobA)).data.job.id===1115 && (await publicClient.api(catB,'read',jobA)).status===422,'lien client inutilisable dans une autre entreprise');
+ ok((await publicClient.req(front+'?company=abc')).status===404 && (await publicClient.req(front+'?company='+'f'.repeat(32))).status===404,'aucun repli sur le catalogue principal pour une entreprise inconnue');
+ const latest=(await a.api(admin,'access.list')).result.people.find(p=>p.login===company.login);
+ const withdrawn=(await a.api(admin,'access.revokeSquare',latest)).result.people.find(p=>p.login===company.login);
+ ok(!withdrawn.square && withdrawn.company===company.company && (await owner.api(home,'read')).status===401,'retrait immédiat du droit et fermeture des sessions');
+ await owner.req(home);await owner.form(home,'login',{login:company.login,...pass});await owner.req(home);
+ const restricted=(await owner.api(home,'read')).data;
+ ok(!restricted.payments && restricted.config.company===own.config.company && restricted.mode==='paused' && (await owner.api(home,'square.demo',{env:'sandbox',version:restricted.version})).status===422,'accès restreint conservé dans son entreprise après reconnexion');
+ const restored=(await a.api(admin,'access.grantSquare',withdrawn)).result.people.find(p=>p.login===company.login);
+ ok(restored.company===company.company && restored.square,'réattribution sans perte de données');
+ ok((await other.form(home,'logout')).status===303,'déconnexion du compte entreprise');
 }finally{
  if(php.exitCode===null && php.pid){php.kill();await once(php,'exit')}
  rmSync(folder,{recursive:true,force:true});

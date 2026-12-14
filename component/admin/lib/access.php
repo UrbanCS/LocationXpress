@@ -24,7 +24,7 @@ function staffId(array $in):string {
 
 function staffAdmin(string $dir,string $action,array $in,bool $authorized,int $now):array {
     check($authorized,'Accès réservé au super utilisateur.');
-    return accessRegistry($dir,function (&$db) use($action,$in,$now) {
+    return accessRegistry($dir,function (&$db) use($dir,$action,$in,$now) {
         $out=[];
         if ($action!=='list') {
             $login=staffId($in);
@@ -37,17 +37,29 @@ function staffAdmin(string $dir,string $action,array $in,bool $authorized,int $n
                 $person['invitation']=hash('sha256',$code);
                 $person['until']=$now+86400;
                 $out=compact('login','code');
+            } elseif (in_array($action,['grantSquare','revokeSquare'],true)) {
+                check($person && ($in['revision']??null)===$person['revision'],'Actualisez la liste des accès.');
+                $grant=$action==='grantSquare';
+                check($grant!==($person['square']??false),'Le droit Square a déjà changé.');
+                if ($grant) {
+                    check(!empty($person['password']) || $person['until']>$now,'Réactivez d’abord cet accès.');
+                    $person['company']??=createCompany($dir,$person['name'],$now);
+                }
+                // A withdrawal never puts this user back into the shared workspace.
+                $person['square']=$grant;
+                if ($person['auth']) $person['auth']=token();
             } elseif ($action==='disable') {
                 check($person && ($in['revision']??null)===$person['revision'],'Actualisez la liste des accès.');
                 $person['auth']=$person['password']=$person['invitation']=null;
                 $person['until']=0;
+                $person['square']=false;
             } else throw new \DomainException('Opération inconnue.');
             $person['revision']=token();
             $db['people'][$login]=$person;
         }
         $out['people']=[];
         foreach ($db['people'] as $p) {
-            $out['people'][]=array_intersect_key($p,array_flip(['name','login','revision','until']))+
+            $out['people'][]=array_intersect_key($p,array_flip(['name','login','revision','until','company','square']))+
                 ['active'=>!empty($p['password'])];
         }
         return $out;
@@ -59,7 +71,8 @@ function staffSession(string $dir,array $session,int $now):array {
     return accessRegistry($dir,function (&$db) use($session) {
         $p=$db['people'][$session['login']]??null;
         if (!$p || !$p['auth'] || !hash_equals($p['auth'],$session['auth'])) return [];
-        return ['login'=>$p['login'],'name'=>$p['name']];
+        return ['login'=>$p['login'],'name'=>$p['name'],'company'=>$p['company']??'',
+            'square'=>!empty($p['company']) && !empty($p['square'])];
     });
 }
 

@@ -10,8 +10,11 @@ function request(string $url,array $headers,?string $payload=null):array {
     check($code>=200 && $code<300 && $result,'Service externe indisponible. Vérifiez les paramètres.');
     return json_decode($result,true,512,JSON_THROW_ON_ERROR);
 }
+function catalogPath(string $company=''):string {
+    return '/index.php?option=com_locationxpress'.($company!==''?'&company='.rawurlencode($company):'');
+}
 function linkFor(array $cfg,array $j):string {
-    return rtrim($cfg['site']??'','/').'/index.php?option=com_locationxpress#dossier/'.$j['id'].'/'.$j['token'];
+    return rtrim($cfg['site']??'','/').catalogPath($cfg['company']??'').'#dossier/'.$j['id'].'/'.$j['token'];
 }
 function deliveryMode(array $cfg,string $channel):string {
     if (!empty($cfg['test_'.$channel])) return 'test';
@@ -37,7 +40,7 @@ function envelope(array $s,array $cfg,array $m):?array {
     }
     $body=$m['body'];
     $site=$test?($cfg['site']??''):$cfg['delivery_site'];
-    if ($job && $job['state']!=='cancel' && $site) $body.="\n".linkFor(['site'=>$site],$job);
+    if ($job && $job['state']!=='cancel' && $site) $body.="\n".linkFor(['site'=>$site]+$cfg,$job);
     return compact('to','body','test','channel');
 }
 function deliver(array &$s,array $cfg,array $keys):void {

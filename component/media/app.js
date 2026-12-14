@@ -1,7 +1,9 @@
 'use strict';
 const $ = (s,r=document)=>r.querySelector(s), $$=(s,r=document)=>Array.from(r.querySelectorAll(s));
-const {root,admin:flag,token:csrf,user,area}=document.body.dataset, admin=flag==='1',demo=area==='demo',staff=area==='staff';
-const publicURL=demo?root+'gestion/demo/?catalogue':root+'index.php?option=com_locationxpress';
+const {root,admin:flag,token:csrf,user,area,company=''}=document.body.dataset, admin=flag==='1',demo=area==='demo',staff=area==='staff';
+const catalogURL=id=>root+'index.php?option=com_locationxpress'+(id?'&company='+encodeURIComponent(id):'');
+const publicURL=demo?root+'gestion/demo/?catalogue':catalogURL(company);
+const returnKey=company?'lx-return-'+company:'lx-return';
 const endpoint=!admin?publicURL:demo?root+'gestion/demo/':staff?root+'gestion/':root+'administrator/index.php?option=com_locationxpress';
 const media=root+'media/com_locationxpress/', app=$('#app'), modal=$('#dialog');
 const values=o=>Object.values(o||{}), esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -47,7 +49,7 @@ async function save(action,input={},next=null,note='Enregistré'){
  try{
    const r=await call(action,input);apply(r.data);
    if(r.result.redirect){
-     if(action==='checkout'&&!admin)sessionStorage.setItem('lx-return',location.hash);
+     if(action==='checkout'&&!admin)sessionStorage.setItem(returnKey,location.hash);
      location.assign(r.result.redirect);return
    }
    modal.close();render();
@@ -150,7 +152,7 @@ const modes={simulation:'Simulation',production:'Paiements réels',sandbox:'Squa
 function squarePanel(){
  const cfg=data.payments;
  if(demo)return section('Paiements','wallet',tag('Simulation','blue')+'<p>Les paiements sont simulés dans cette démo. Aucun compte Square n’est connecté.</p>');
- if(!cfg)return section('Paiements','wallet',tag(data.square,'blue')+'<p class="hint">La configuration Square est réservée aux super utilisateurs Joomla.</p>');
+ if(!cfg)return section('Paiements','wallet',tag(data.square,'blue')+'<p class="hint">Demandez au responsable du site de vous autoriser à gérer Square dans un espace d’entreprise distinct.</p>');
  const k=squareEnv,x=cfg[k],live=k==='production',enabled=data.mode===k;
  const current=x.connected?(x.location?(enabled?'Actif':'Établissement choisi'):'Compte connecté'):(x.configured?'Prêt à connecter':'À configurer');
  const tab=(env,l)=>btn(l,'sqTab',env,'',k===env?'dark':'');
@@ -158,10 +160,11 @@ function squarePanel(){
  return section('Paiements','wallet',`
    <div class="sqtop"><div class="sqbrand"><span class="sqlogo"></span><b>Square</b></div>
    <div class="actions">${tab('sandbox','Sandbox')}${tab('production','Production')}</div></div>
+   ${company?'<p><strong>'+esc(data.config.company)+'</strong> · Cette connexion Square concerne uniquement votre entreprise.</p>':''}
    <p class="hint">Mode des nouveaux dossiers · <strong>${esc(data.square)}</strong>. Les contrats existants conservent leur mode de paiement.</p>
    <div class="sqsteps">
     <div><strong>1. Application</strong>${tag(x.configured?'Configurée':'À configurer',x.configured?'green':'yellow')}
-    <p>${x.configured?'Les clés sont enregistrées sur le serveur.':'Configurer une fois l’application Square du client.'}</p>
+    <p>${x.configured?'Les clés sont enregistrées sur le serveur.':'Enregistrez les clés de votre application Square pour cet environnement.'}</p>
     ${!x.connected?btn(x.configured?'Modifier les clés':'Configurer l’application','sqSetup',k,'settings'):btn('Gérer la signature','sqSignature',k,'settings')}</div>
     <div><strong>2. Compte marchand</strong>${tag(x.connected?'Connecté':'Non connecté',x.connected?'green':'')}
     <p>${x.connected?'Marchand · '+esc(x.merchant):'Le commerçant donne son autorisation sur Square.'}</p>
@@ -439,11 +442,14 @@ async function accounts(result){
  peopleAccess=(result||(await call('access.list')).result).people;
  let list=peopleAccess.map(p=>{
    const waiting=p.until*1000>Date.now();
+   const scope=p.company?'<small>Espace distinct · '+(p.square?'Gestion Square autorisée':'Gestion Square retirée')+' · <a class="loginlink" href="'+catalogURL(p.company)+'" target="_blank" rel="noopener">Catalogue</a></small>':'<small>Espace partagé · Sans gestion Square</small>';
+   const permission=p.square?btn('Retirer l’accès Square','squareRight',p.login,'wallet'):
+      p.active||waiting?btn(p.company?'Autoriser Square':'Isoler et autoriser Square','squareRight',p.login,'wallet'):'';
    return '<div class="accessrow"><div><b>'+esc(p.name)+'</b> · '+esc(p.login)+' '+tag(p.active?'Actif':waiting?'À activer':'Inactif',p.active?'green':waiting?'yellow':'')+
-     (waiting?'<small>Code valide jusqu’au '+date(p.until,true)+'</small>':'')+'</div><div class="actions">'+btn('Nouveau code','reinvite',p.login)+
+     scope+(waiting?'<small>Code valide jusqu’au '+date(p.until,true)+'</small>':'')+'</div><div class="actions">'+permission+btn('Nouveau code','reinvite',p.login)+
      (p.active||waiting?btn('Désactiver','disable',p.login,'','danger'):'')+'</div></div>'
  }).join('');
- show('Accès du personnel','<div class="actions">'+primary('Créer un accès','invite','','user')+'</div><p class="hint">Accès complet aux opérations de location. La gestion des accès et de la connexion Square reste réservée aux super utilisateurs Joomla.</p>'+(list||empty('Aucun accès indépendant créé.')),true)
+ show('Accès du personnel','<div class="actions">'+primary('Créer un accès','invite','','user')+'</div><p class="hint">Un nouvel accès partage les dossiers du site. Pour une entreprise cliente, choisissez « Isoler et autoriser Square » avant de lui remettre son code.</p>'+(list||empty('Aucun accès indépendant créé.')),true)
 }
 function invite(login){
  const p=peopleAccess.find(x=>x.login===login);
@@ -474,6 +480,15 @@ async function handle(op,arg,el){
  case 'pw':show('Changer mon mot de passe',form('password',input('Mot de passe actuel','current','','password','required autocomplete="current-password"')+input('Nouveau mot de passe','password','','password','required minlength="12" maxlength="72" autocomplete="new-password"')+input('Confirmer le nouveau mot de passe','repeat','','password','required minlength="12" maxlength="72" autocomplete="new-password"')+'<p class="hint">Au moins 12 caractères, jusqu’à 72 octets. Les autres sessions seront fermées.</p>'));break;
  case 'accounts':await accounts();break;
  case 'invite':case 'reinvite':invite(arg);break;
+ case 'squareRight':{
+   const p=peopleAccess.find(x=>x.login===arg);
+   const message=p.square?'La personne conservera ses dossiers séparés. Les connexions Square et les paiements déjà configurés resteront en place.':
+     p.company?'Cette personne pourra gérer la connexion Square de son entreprise.':
+     'Un espace indépendant sera créé avec des exemples fictifs. Ce compte quittera les dossiers partagés et pourra configurer son propre Square. Aucun dossier existant ne sera transféré.';
+   confirmBox((p.square?'Retirer Square · ':'Autoriser Square · ')+p.name,message+' Le code d’activation reste valable et toute session ouverte devra se reconnecter.',p.square?'revokeSquare':'grantSquare',arg,p.square?'Retirer le droit':'Autoriser Square');break}
+ case 'grantSquare':case 'revokeSquare':{
+   const p=peopleAccess.find(x=>x.login===arg);
+   await accounts((await call('access.'+op,{login:arg,revision:p.revision})).result);break}
  case 'disable':confirmBox('Désactiver cet accès','Les sessions et le code de '+arg+' seront invalidés.','doDisable',arg,'Désactiver');break;
  case 'doDisable':{
    const p=peopleAccess.find(x=>x.login===arg);
@@ -590,8 +605,8 @@ async function init(){
  try{
   const returned=!admin&&new URLSearchParams(location.search).get('lx')==='return';
   if(returned){
-    const target=sessionStorage.getItem('lx-return')||'';
-    sessionStorage.removeItem('lx-return');
+    const target=sessionStorage.getItem(returnKey)||'';
+    sessionStorage.removeItem(returnKey);
     history.replaceState(null,'',endpoint+(/^#dossier\/\d+\/[a-f0-9]{48}$/.test(target)?target:''));
   }
   const oauth=admin&&location.hash.startsWith('#paiements');
