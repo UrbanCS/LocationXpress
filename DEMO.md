@@ -32,7 +32,7 @@ Pour un départ immédiat, sélectionner **Nouvelle location**. Choisir un clien
 
 Dans la location active, choisir **Vue client**. Le client peut confirmer le retour, demander un ramassage ou prolonger. Choisir **Prolonger de 4 h** et vérifier le montant et la nouvelle échéance. Choisir **Simuler le paiement**. La date change et un paiement est inscrit au contrat.
 
-En revenant au comptoir, fermer le détail du dossier et actualiser pour voir le nouvel état. Les deux rappels sont prévus à cinq heures puis à une heure du retour si le client ne répond pas.
+En revenant au comptoir, fermer le détail du dossier et actualiser pour voir le nouvel état. Les deux rappels sont prévus à cinq heures puis à une heure du retour si le client ne répond pas. La demi-journée reçoit uniquement le rappel à une heure.
 
 ## 5. Terminer par la facture
 
@@ -40,4 +40,4 @@ Ouvrir **Locations**, choisir le contrat et cliquer sur **Enregistrer le retour*
 
 Pour une vente, passer par **Commandes et devis → Vente**. Choisir un produit disposant d’un stock de vente et ouvrir le lien de paiement individuel. Le catalogue public reste consacré aux demandes d’information.
 
-**Limites de la démo** — Les modifications restent dans cette session pendant au maximum deux heures d’inactivité. **Mon espace → Réinitialiser la démo** recrée les exemples. **Quitter** efface la session de démonstration. Les opérations de paiement, les courriels et les SMS restent simulés dans la configuration déployée. Éviter toute donnée personnelle réelle.
+**Limites de la démo** — Les modifications restent dans cette session pendant au maximum deux heures d’inactivité. **Mon espace → Réinitialiser la démo** recrée les exemples. **Quitter** efface la session de démonstration. Les opérations de paiement, les courriels et les SMS restent simulés dans la démo sans compte. Dans un espace d’entreprise, les dossiers réels peuvent envoyer des avis. Éviter toute donnée personnelle réelle.

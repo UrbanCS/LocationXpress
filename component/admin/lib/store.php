@@ -3,6 +3,7 @@ namespace LX;
 require_once __DIR__.'/actions.php';
 require_once __DIR__.'/seed.php';
 require_once __DIR__.'/square.php';
+require_once __DIR__.'/channels.php';
 
 // Only a Joomla administrator provisions a company. Public addresses may only
 // reference existing catalogues, never choose the scope of an authenticated user.
@@ -29,7 +30,11 @@ function scheduledRuns(string $base):int {
         if (preg_match('/^[a-f0-9]{32}$/D',$key) && is_file($path.'/data.json') && !is_link($path)) $paths[$key]=$path;
     }
     foreach ($paths as $company=>$path) {
-        try {run($path,'tick',[],false,null,['company'=>$company]);$count++;}
+        try {
+            run($path,'tick',[],false,null,['company'=>$company]);
+            if (is_file($path.'/channels.bin')) touch($path.'/cron.ok');
+            $count++;
+        }
         catch (\Throwable $e) {
             $errors++;
             error_log('LocationXpress cron '.($company?:'site').' '.get_class($e));
@@ -49,6 +54,17 @@ function run(string $dir,string $a,array $in,bool $admin,?int $time=null,array $
         $path=$dir.'/data.json'; $now=$time??time();
         $square=new SquareGateway($dir,$ctx,$now);
         if ($a==='_oauth') return $square->callback($in);
+        $vault=new Vault($dir,'Channels');
+        $channels=$vault->read();
+        if (str_starts_with($a,'channels.')) {
+            check($admin,'Accès refusé.');
+            $info=manageChannels($vault,$channels,substr($a,9),$in,$settings,$ctx,$now);
+            $info['cron']=is_file($dir.'/cron.ok')?filemtime($dir.'/cron.ok'):0;
+            $info['sales']=$square->mode();
+            return ['result'=>$info];
+        }
+        $settings=channelSettings($settings,$channels);
+        $settings['canManageChannels']=!empty($ctx['manager']) && (!empty($ctx['joomlaManager']) || !empty($channels['delegated']));
         $settings['gateway']=$square;
         $settings['company']=$ctx['company']??'';
         $settings['site']??=$ctx['site']??'';

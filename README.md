@@ -53,6 +53,26 @@ Le catalogue n’offre ni achat direct ni réservation. Une vente peut être pr�
 
 Utiliser le [guide Square](SQUARE.md) pour configurer l’application et autoriser le commerçant. La version 1.1 remplace les anciens réglages statiques de paiement Sandbox par la connexion OAuth. Ne pas migrer une installation avec des paiements de l’ancien Sandbox en attente.
 
+### Configurer les communications de l’entreprise
+
+Dans Joomla, ouvrir **Gérer les accès → Gérer les avis** à côté de l’entreprise. **Autoriser la gestion des avis** délègue le paramétrage au responsable de son espace isolé. Ce droit nécessite aussi l’accès de gestion Square. Le retrait du droit de gestion des avis conserve les envois déjà configurés. Pour suspendre les transmissions, désactiver chaque canal.
+
+Le responsable se connecte à [la gestion des communications](https://locationxpress.ca/gestion/#communications) et ouvre **Communications → Configurer les avis**. La démo sans compte reste isolée. Les identifiants et les réglages sont conservés dans les fichiers privés `channels.bin` et `channels.key` de l’entreprise. Protéger et sauvegarder ces deux fichiers comme les fichiers Square.
+
+1. Cliquer sur **Tester le courriel**. L’expéditeur est le compte système du domaine LocationXpress. Pour une installation sur un autre domaine, adapter les constantes `DELIVERY_SENDER` et `DELIVERY_ORIGIN` de `channels.php` avant de préparer l’archive.
+2. Pour les SMS, choisir **Configurer Twilio**. Utiliser le SID de compte, le jeton d’authentification et le numéro Twilio de cette entreprise au format international. Ne jamais communiquer le jeton par courriel ni le conserver dans Git. Cliquer sur **Tester le SMS**. Des frais Twilio peuvent s’appliquer.
+3. Envoyer un test à une coordonnée autorisée, puis cliquer sur **Confirmer la réception** après avoir vérifié la référence du message reçu. La confirmation est possible pendant 24 h. Un test ne contient aucun lien de dossier. L’adresse et le numéro de test ne sont pas réutilisés pour les avis.
+4. Pour chaque canal validé, choisir **Activer les envois**, cocher les avis transactionnels et, si souhaité, **Inclure les rappels de retour**. Vérifier le dernier passage de la tâche planifiée et le statut des communications.
+5. Sur la fiche du client, vérifier les coordonnées, choisir les canaux et consigner son accord. En mode simulation Square, cocher **Dossier réel au comptoir** à la création pour envoyer les avis d’une location réelle sans permettre un paiement en ligne. Sans cette case, la simulation ne contacte pas le client. Les dossiers Square de production utilisent les canaux actifs. Les dossiers Sandbox et les exemples restent en simulation.
+
+Les rappels concernent les locations actives sans réponse et encore en cours. Une location de quatre heures reçoit uniquement le rappel à une heure du retour. Une réponse, un retour ou l’échéance arrête les rappels. La tâche vérifie les dossiers toutes les cinq minutes sur le site déployé.
+
+### Vendre par lien individuel
+
+Une fois Square actif en production, ouvrir **Commandes et devis → Vente**, vérifier le stock de vente et créer un dossier réel. La confirmation peut déjà inclure le lien privé si le client a accepté les avis. **Copier le lien de paiement** permet de le partager individuellement. Le client ouvre ce lien puis choisit **Payer le solde**. Le dossier n’est soldé qu’après vérification du montant et du paiement auprès de Square. Un lien de test reste un lien de test après la mise en production.
+
+### Compatibilité avec les réglages manuels
+
 Les avis restent simulés sans configuration d’envoi. Les valeurs suivantes peuvent être fournies dans un tableau PHP retourné par `lx-data/settings.php` pour le site principal ou `lx-data/companies/<identifiant>/settings.php` pour une entreprise, sur le serveur privé uniquement. Les entreprises n’héritent pas des réglages d’envoi du site principal.
 
 | Clé | Usage |
@@ -64,7 +84,7 @@ Les avis restent simulés sans configuration d’envoi. Les valeurs suivantes pe
 | `delivery_site` | Racine HTTPS de confiance à inclure dans les liens des avis réels |
 | `customer_email`, `customer_sms` | Booléens, désactivés par défaut. Autorisent séparément les messages transactionnels réels |
 
-Chaque destination de test a priorité sur le canal réel. Les envois de test quittent le serveur et peuvent être facturés. Ne les activer que pour des coordonnées autorisées. Pour l’envoi direct, une adresse HTTPS de confiance, un dossier de production et l’accord du client consigné sur sa fiche sont nécessaires. Vérifier les coordonnées avant de cocher la case et vérifier le statut dans **Communications**. Une fiche issue du catalogue n’accorde jamais automatiquement cette permission.
+Les anciennes destinations de test du fichier PHP redirigent les avis et leurs liens privés. Ne pas les employer pour tester une entreprise active. Retirer les réglages manuels du canal avant d’utiliser le formulaire. Chaque destination de test a priorité sur le canal réel. Les envois de test quittent le serveur et peuvent être facturés. Ne les activer que pour des coordonnées autorisées. Pour l’envoi direct, une adresse HTTPS de confiance, un dossier réel au comptoir ou en production Square et l’accord du client consigné sur sa fiche sont nécessaires. Vérifier les coordonnées avant de cocher la case et vérifier le statut dans **Communications**. Une fiche issue du catalogue n’accorde jamais automatiquement cette permission.
 
 Les échecs et les transmissions incertaines sont inscrits dans le journal. Vérifier le fournisseur avant toute nouvelle tentative manuelle. Les confirmations de traitement par un service ne garantissent pas la réception par le destinataire. Les anciens messages simulés ne sont pas renvoyés.
 

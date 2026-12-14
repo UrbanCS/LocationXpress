@@ -126,6 +126,10 @@ try{
  ok(ownerPage.text.includes('data-company="'+company.company+'"'),'invitation initiale valide, compte rattaché côté serveur');
  const main=(await a.api(admin,'read')).data;
  const own=(await owner.api(home,'read')).data;
+ const setup=(await a.api(admin,'channels.info',{target:company.login})).result;
+ ok(setup.email.mode==='simulation' && !setup.sms.configured && !setup.delegated && !setup.auth,'réglages privés consultables séparément par Joomla');
+ ok((await owner.api(home,'channels.info')).status===422 && (await owner.api(home,'channels.info',{target:second.login})).status===422,'aucune délégation implicite ni changement d’entreprise pour les avis');
+ ok((await a.api(demo,'channels.info')).status===422 && (await a.api(admin,'channels.info',{target:'absent'})).status===422,'aucune configuration d’avis en démo ou pour un compte inconnu');
  const distinct=(await other.api(home,'read')).data;
  ok(own.config.company==='Entreprise loueur' && own.mode==='simulation' && own.jobs[1115].token!==main.jobs[1115].token && own.jobs[1115].token!==distinct.jobs[1115].token,'dossiers fictifs générés séparément');
  const sq=own.payments.sandbox;

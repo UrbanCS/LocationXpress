@@ -275,6 +275,10 @@ article .btn{margin-top:auto}
 .trydemo:hover{text-decoration:underline}
 .demobar{justify-content:space-between;font-size:13px;padding:5px var(--gap);background:#fff0d7;color:#7c3706;border-bottom:1px solid #ffe1bd}
 .demobar .btn{background:none;min-height:30px;padding:3px 5px}
+.channel{border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0;overflow-wrap:anywhere}
+.channel h3{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:0 0 12px}
+.channel p{color:var(--sub);font-size:14px}
+.channel .actions{margin-top:16px}
 .accessrow{justify-content:space-between;border-top:1px solid var(--line);padding:12px 0;flex-wrap:wrap;overflow-wrap:anywhere}
 @media print{
  .demobar{display:none}

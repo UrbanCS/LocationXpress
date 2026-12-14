@@ -1,7 +1,7 @@
 <?php
 namespace LX;
 require_once __DIR__.'/access.php';
-const LX_VERSION='1.3.0';
+const LX_VERSION='1.4.0';
 
 function inviteCookie(string $value,bool $local=false):void {
     setcookie($local?'LXActivation':'__Host-LXActivation',$value,['path'=>'/','httponly'=>true,'samesite'=>'Lax',
@@ -34,7 +34,7 @@ function serve(string $dir,string $root,bool $admin,string $csrf,string $user,bo
     }
     $joomlaManager=$admin && $manager && $area==='joomla' && $company==='';
     $squareManager=$joomlaManager || ($area==='staff' && $admin && $company!=='' && $manager);
-    $ctx=['site'=>$site,'manager'=>$squareManager,'company'=>$company,'session'=>hash('sha256',$csrf)];
+    $ctx=['site'=>$site,'manager'=>$squareManager,'joomlaManager'=>$joomlaManager,'company'=>$company,'session'=>hash('sha256',$csrf)];
     $route=$area==='demo'?'':($_GET['lx']??'');
     if ($route==='oauth' && $admin && $_SERVER['REQUEST_METHOD']==='GET') {
         $status='failed';
@@ -74,6 +74,20 @@ function serve(string $dir,string $root,bool $admin,string $csrf,string $user,bo
             if ($area==='demo') {
                 require_once __DIR__.'/demo.php';
                 $payload=runDemo($_SESSION,$a,$in,$admin,time());
+            } elseif (str_starts_with($a,'channels.')) {
+                check($squareManager,'Accès aux avis refusé.');
+                $target=field($in,'target',40);
+                if ($target!=='') {
+                    check($joomlaManager,'Sélection réservée à Joomla.');
+                    $ctx['company']=accessRegistry($dir,function (&$db) use($target) {
+                        $person=$db['people'][$target]??null;
+                        check(!empty($person['company']),'Entreprise inconnue.');
+                        return [$person['company']];
+                    })[0];
+                    $storage=companyPath($dir,$ctx['company']);
+                    check(!is_link($storage) && is_file($storage.'/data.json'),'Entreprise non disponible.');
+                }
+                $payload=run($storage,$a,$in,true,null,$ctx);
             } elseif (str_starts_with($a,'access.')) {
                 $result=staffAdmin($dir,substr($a,7),$in,$joomlaManager,time());
                 if (isset($result['code']) && !empty($in['here'])) {

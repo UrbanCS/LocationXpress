@@ -22,25 +22,48 @@ function deliveryMode(array $cfg,string $channel):string {
     if ($channel==='sms' && (empty($cfg['sid']) || empty($cfg['auth']) || empty($cfg['from']))) return 'simulation';
     return 'client';
 }
-// Only a production contract with a verified customer can generate a real notification.
+function smsNumber(string $to):string {
+    $number=preg_replace('/[\s().-]/','',$to);
+    check((bool)preg_match('/^\+?1?(\d{10})$/D',$number,$match),'Numéro SMS invalide.');
+    return '+1'.$match[1];
+}
+function transmit(array $cfg,string $channel,string $to,string $subject,string $body):void {
+    if ($channel==='email') {
+        $headers=['MIME-Version'=>'1.0','Content-Type'=>'text/plain; charset=UTF-8','Content-Transfer-Encoding'=>'quoted-printable'];
+        if (!empty($cfg['mail_from'])) {
+            check(filter_var($cfg['mail_from'],FILTER_VALIDATE_EMAIL),'Expéditeur invalide.');
+            $headers['From']='LocationXpress <'.$cfg['mail_from'].'>';
+        }
+        $mailer=$cfg['mailer']??'mail';
+        check($mailer($to,mb_encode_mimeheader($subject,'UTF-8','B'),quoted_printable_encode(str_replace("\n","\r\n",str_replace("\r",'',$body))),$headers),'Courriel non transmis.');
+        return;
+    }
+    check(!empty($cfg['sid']) && !empty($cfg['auth']) && !empty($cfg['from']),'Configuration SMS incomplète.');
+    $http=$cfg['smsRequest']??__NAMESPACE__.'\\request';
+    $answer=$http('https://api.twilio.com/2010-04-01/Accounts/'.rawurlencode($cfg['sid']).'/Messages.json',
+        ['Authorization: Basic '.base64_encode($cfg['sid'].':'.$cfg['auth'])],
+        http_build_query(['To'=>$to,'From'=>$cfg['from'],'Body'=>$body]));
+    check(!empty($answer['sid']) && in_array($answer['status']??'',['accepted','queued','sending','sent','delivered'],true),'SMS non accepté.');
+}
+// A real contract (Square or counter) and a verified customer are required.
 // Test destinations take precedence. Neither personal details nor credentials go to logs.
 function envelope(array $s,array $cfg,array $m):?array {
     $channel=$m['channel']; $mode=deliveryMode($cfg,$channel);
     if ($mode==='simulation') return null;
     $job=$s['jobs'][$m['id']]??null;
     $test=$mode==='test';
-    if (!$test && (($job['gateway']['env']??'')!=='production' || empty($s['customers'][$job['cid']]['consent']))) return null;
+    if (!$test && (!in_array($job['gateway']['env']??'',['production','counter'],true) ||
+        empty($s['customers'][$job['cid']]['consent']) || (!empty($m['reminder']) && !($cfg['reminders_'.$channel]??true)))) return null;
     $to=$test?$cfg['test_'.$channel]:$m['to'];
     if ($channel==='email') {
         check(filter_var($to,FILTER_VALIDATE_EMAIL),'Adresse courriel invalide.');
-    } else {
-        $number=preg_replace('/[\s().-]/','',$to);
-        check((bool)preg_match('/^\+?1?(\d{10})$/D',$number,$match),'Numéro SMS invalide.');
-        $to='+1'.$match[1];
-    }
+    } else $to=smsNumber($to);
     $body=$m['body'];
     $site=$test?($cfg['site']??''):$cfg['delivery_site'];
-    if ($job && $job['state']!=='cancel' && $site) $body.="\n".linkFor(['site'=>$site]+$cfg,$job);
+    if ($job && $job['state']!=='cancel' && $site) {
+        $label=(!empty($job['sale']) && $job['total']>paid($job))?'Consulter et payer la vente':'Consulter le dossier';
+        $body.="\n".$label."\n".linkFor(['site'=>$site]+$cfg,$job);
+    }
     return compact('to','body','test','channel');
 }
 function deliver(array &$s,array $cfg,array $keys):void {
@@ -50,16 +73,7 @@ function deliver(array &$s,array $cfg,array $keys):void {
             $mail=envelope($s,$cfg,$m);
             if (!$mail) {$m['status']='Simulé';continue;}
             $prefix=$mail['test']?'[Démo] ':'';
-            if ($mail['channel']==='email') {
-                $sent=mail($mail['to'],'=?UTF-8?B?'.base64_encode($prefix.$m['subject']).'?=',$mail['body'],
-                    ['Content-Type'=>'text/plain; charset=UTF-8']);
-                check($sent,'Courriel non transmis.');
-            } else {
-                check(!empty($cfg['sid']) && !empty($cfg['auth']) && !empty($cfg['from']),'Configuration SMS incomplète.');
-                request('https://api.twilio.com/2010-04-01/Accounts/'.rawurlencode($cfg['sid']).'/Messages.json',
-                    ['Authorization: Basic '.base64_encode($cfg['sid'].':'.$cfg['auth'])],
-                    http_build_query(['To'=>$mail['to'],'From'=>$cfg['from'],'Body'=>$prefix.$mail['body']]));
-            }
+            transmit($cfg,$mail['channel'],$mail['to'],$prefix.$m['subject'],$prefix.$mail['body']);
             $m['status']=$mail['test']?'Test transmis':'Transmis au service';
         } catch (\Throwable) {$m['status']='Échec de transmission';}
     }

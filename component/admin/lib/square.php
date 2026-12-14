@@ -1,41 +1,21 @@
 <?php
 namespace LX;
+require_once __DIR__.'/vault.php';
 
 // Kept separate from data.json, which is also used by the rental interface.
 final class SquareGateway {
     private const URL=['sandbox'=>'https://connect.squareupsandbox.com','production'=>'https://connect.squareup.com'];
     private const VERSION='2026-11-18';
     private array $v=['mode'=>'simulation','apps'=>[]];
-    private string $file;
-    private string $keyPath;
+    private Vault $vault;
     private string $site;
-    public function __construct(private string $dir,private array $ctx,private int $now) {
-        $this->file=$dir.'/square.bin';
-        $this->keyPath=$dir.'/square.key';
+    public function __construct(string $dir,private array $ctx,private int $now) {
         $this->site=rtrim($ctx['site']??'','/');
-        if (is_file($this->file)) {
-            $raw=file_get_contents($this->file);
-            if (!is_file($this->keyPath) || strlen($raw)<30) throw new \RuntimeException('Configuration Square indisponible.');
-            $plain=openssl_decrypt(substr($raw,28),'aes-256-gcm',file_get_contents($this->keyPath),OPENSSL_RAW_DATA,
-                substr($raw,0,12),substr($raw,12,16),'LocationXpress-Square-v1');
-            if ($plain===false) throw new \RuntimeException('Configuration Square illisible.');
-            $this->v=json_decode($plain,true,32,JSON_THROW_ON_ERROR);
-        }
+        $this->vault=new Vault($dir,'Square');
+        $this->v=$this->vault->read($this->v);
     }
     private function write():void {
-        if (!is_file($this->keyPath)) $this->atomic($this->keyPath,random_bytes(32));
-        $key=file_get_contents($this->keyPath);
-        if (strlen($key)!==32) throw new \RuntimeException('Clé Square invalide.');
-        $iv=random_bytes(12);
-        $cipher=openssl_encrypt(json_encode($this->v,JSON_THROW_ON_ERROR),'aes-256-gcm',$key,OPENSSL_RAW_DATA,
-            $iv,$tag,'LocationXpress-Square-v1');
-        if (!$cipher) throw new \RuntimeException('Chiffrement indisponible.');
-        $this->atomic($this->file,$iv.$tag.$cipher);
-    }
-    private function atomic(string $path,string $bytes):void {
-        $tmp=tempnam($this->dir,'sq-');
-        if (!$tmp || !chmod($tmp,0600) || file_put_contents($tmp,$bytes)!==strlen($bytes) || !rename($tmp,$path))
-            throw new \RuntimeException('Écriture de la configuration impossible.');
+        $this->vault->write($this->v);
     }
     private function endpoint(string $env,bool $hook=false):string {
         $base=$this->v['apps'][$env]['site']??$this->site;

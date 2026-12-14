@@ -2,7 +2,7 @@
 namespace LX;
 require_once __DIR__.'/domain.php';
 require_once __DIR__.'/providers.php';
-const PAYMENT_LABELS=['simulation'=>'Simulation','sandbox'=>'Square Sandbox','production'=>'Square · paiements réels','paused'=>'Paiements suspendus'];
+const PAYMENT_LABELS=['counter'=>'Paiement au comptoir','simulation'=>'Simulation','sandbox'=>'Square Sandbox','production'=>'Square · paiements réels','paused'=>'Paiements suspendus'];
 
 function updateProduct(array &$s,array $p,int $id):int {
     if (!$id) $id=nextId($s['products']);
@@ -80,6 +80,13 @@ function action(array &$s,string $a,array $in,bool $admin,array $settings):array
                 if ($binding['env']==='production') {
                     check(($in['paymentMode']??'')==='production' && !empty($in['realOrder']),'Confirmez la création d’un dossier payable en argent réel.');
                 }
+                if (!empty($in['counter'])) {
+                    check($binding['env']==='simulation' && ($in['state']??'')!=='sale','Avis au comptoir indisponibles pour ce dossier.');
+                    $c=$s['customers'][(int)($in['cid']??0)]??null;
+                    check(!empty($c['consent']) && array_filter(['email','sms'],fn($k)=>in_array($c['channel'],['both',$k],true) && deliveryMode($settings,$k)==='client'),
+                        'Vérifiez le consentement du client et activez son canal dans les communications.');
+                    $binding=['env'=>'counter'];
+                }
                 $id=addJob($s,$in,false,$binding);
                 $rid=(int)($in['rid']??0);
                 if ($rid && ($s['requests'][$rid]['cid']??0)===$s['jobs'][$id]['cid']) $s['requests'][$rid]['handled']=true;
@@ -116,6 +123,7 @@ function action(array &$s,string $a,array $in,bool $admin,array $settings):array
         $p=paymentRequest($s,$j,field($in,'kind'));
         check((int)$in['amount']===$p['amount'],'Montant modifié. Actualisez la page.');
         $env=$j['gateway']['env']??'simulation';
+        check($env!=='counter','Ce dossier se règle au comptoir.');
         if ($env!=='simulation') {
             check(($in['paymentMode']??'')===$env && empty($in['simulate']),'Vérifiez le mode de paiement.');
             $j['pending']=$p+$settings['gateway']->start($j,$p);
@@ -191,6 +199,13 @@ function present(array $s,bool $admin,array $in,array $settings):array {
     }
     if ($admin) {
         $out['payments']=$gateway?->info();
+        $out['canManageChannels']=!empty($settings['canManageChannels']);
+        $out['reminderChannels']=array_values(array_filter(['email','sms'],fn($key)=>deliveryMode($settings,$key)==='client' && ($settings['reminders_'.$key]??true)));
+        foreach ($s['jobs'] as &$item) {
+            if ($item['sale']) $item['payable']=$item['state']==='sale' && $item['total']>paid($item) &&
+                ($item['gateway']['env']??'')==='production' && $gateway?->payable($item['gateway']) && $s['now']<after($item['end'],30);
+        }
+        unset($item);
         $out['deliveryModes']=['email'=>deliveryMode($settings,'email'),'sms'=>deliveryMode($settings,'sms')];
         unset($s['limits']);
         return $out+$s+['types'=>TYPES,'labels'=>LABEL,'mail'=>!empty($settings['test_email']),'sms'=>!empty($settings['test_sms'])];

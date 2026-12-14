@@ -148,7 +148,76 @@ function bills(list){
 }
 let squareEnv=location.hash.startsWith('#paiements/production')?'production':'sandbox';
 const channels={simulation:'Simulation',test:'Destination de test',client:'Clients autorisés · production'};
-const modes={simulation:'Simulation',production:'Paiements réels',sandbox:'Square Sandbox',paused:'Paiements suspendus'};
+const modes={counter:'Paiement au comptoir',simulation:'Simulation',production:'Paiements réels',sandbox:'Square Sandbox',paused:'Paiements suspendus'};
+const channelLabels={email:'Courriel',sms:'SMS'};
+const channelButton=()=>data.canManageChannels?btn('Configurer les avis','channels','','messages-square'):'';
+const remindersLabel=()=>data.reminderChannels.length?data.reminderChannels.map(k=>channelLabels[k]).join(' et ')+' · 5 h et 1 h avant le retour':'Simulation';
+let channelTarget='',channelState;
+function channelName(){
+ return channelTarget?peopleAccess.find(p=>p.login===channelTarget)?.name:data.config.company
+}
+async function loadChannels(target,op='info',params={}){
+ if(busy)return;
+ busy=true;
+ try{
+   const response=await call('channels.'+op,{...params,target,revision:channelState?.revision});
+   channelTarget=target;channelState=response.result;
+   showChannels();
+   if(!target&&op==='save'){apply((await call('read')).data);render()}
+ }finally{busy=false}
+}
+function showChannels(){
+ const s=channelState;
+ const line=key=>{
+   const c=s[key],live=c.mode==='client',sms=key==='sms';
+   const buttons=[];
+   if(sms&&!live)buttons.push(btn(c.configured?'Modifier Twilio':'Configurer Twilio','twilio','','settings'));
+   if(sms&&!live&&c.configured)buttons.push(btn('Retirer Twilio','removeTwilio'));
+   if(c.configured)buttons.push(btn(sms?'Tester le SMS':'Tester le courriel','testChannel',key,'send'));
+   if(c.confirmable)buttons.push(primary('Confirmer la réception','receivedChannel',key,'check'));
+   if(c.confirmed)buttons.push(btn(live?'Gérer les envois':'Activer les envois','editChannel',key,'bell',live?'':'primary'));
+   return '<div class="channel"><h3>'+channelLabels[key]+' '+tag(live?'Envois actifs':c.configured?'Inactif':'À configurer',live?'green':'blue')+'</h3>'+
+    (c.sender?'<p>Expéditeur · '+esc(c.sender)+'</p>':'<p>Utilisez le numéro et les identifiants Twilio de cette entreprise.</p>')+
+    (c.confirmed?'<p>Réception confirmée le '+date(c.confirmed,true)+'</p>':'')+
+    (c.reference?'<p>Test '+esc(c.reference)+' transmis le '+date(c.tested,true)+(c.confirmable?' · réception à confirmer':' · délai dépassé')+'</p>':'')+
+    '<p>Rappels de retour · '+(c.reminders?'Actifs':'Inactifs')+'</p><div class="actions">'+buttons.join('')+'</div></div>'
+ };
+ const p=peopleAccess.find(x=>x.login===channelTarget);
+ show('Avis · '+channelName(),'<p>Les confirmations, factures et rappels suivent le canal et l’accord inscrits sur la fiche client. Les dossiers de démonstration restent en simulation.</p>'+
+   '<div class="fields">'+line('email')+line('sms')+'</div>'+
+   '<h3>Rappels automatiques</h3><p>Un rappel 5 h avant le retour, puis un autre 1 h avant si le client n’a pas répondu. Les deux envois sont espacés d’au moins une heure.</p>'+
+   '<p class="hint">'+(s.cron?'Dernière vérification du serveur le '+date(s.cron,true):'La première vérification du serveur suivra l’enregistrement des réglages.')+'</p>'+
+   '<h3>Ventes par lien individuel</h3><p>'+esc(modes[s.sales])+' · '+(s.sales==='production'?'Créez une vente et copiez le lien privé de son dossier.':'Le responsable doit connecter Square et activer la production dans Paramètres → Paiements.')+'</p>'+
+   '<div class="actions">'+(p?(p.square?btn(s.delegated?'Retirer la gestion des avis':'Autoriser la gestion des avis','delegateChannels','','users'):'')+btn('Retour aux accès','accounts'):btn('Fermer','close'))+'</div>',true)
+}
+function channelForm(title,task,body,submit,key){
+ show(title+' · '+channelName(),form('channel.'+task,body,submit,key).replace(btn('Annuler','close'),btn('Retour','channelBack')))
+}
+function channelDialog(op,key){
+ const s=channelState,c=s[key],sms=key==='sms';
+ switch(op){
+ case 'twilio':
+   channelForm('Configurer Twilio','twilio','<p>Utilisez les identifiants du compte de cette entreprise. Une modification désactive la validation précédente.</p>'+
+     input('Account SID','sid','','text','required maxlength="34" autocomplete="off"')+
+     input('Auth Token','auth','','password','required autocomplete="new-password"')+
+     input('Numéro Twilio','from','','tel','required placeholder="+16135550100" autocomplete="off"')+
+     '<p class="hint">Les identifiants restent chiffrés sur le serveur. Aucun SMS ne part lors de l’enregistrement.</p>','Enregistrer Twilio','sms');break;
+ case 'removeTwilio':
+   channelForm('Retirer Twilio','remove','<p>Les identifiants enregistrés et la validation du SMS seront retirés de cet espace.</p>','Retirer les réglages','sms');break;
+ case 'testChannel':
+   channelForm('Test de réception','test',input(sms?'Numéro de test':'Adresse de test','to','',sms?'tel':'email','required autocomplete="off"')+
+     '<p>Un seul message réel sera envoyé à ce destinataire. Il ne contient aucun renseignement client ni lien de dossier.'+(sms?' Des frais Twilio peuvent s’appliquer.':'')+'</p>',sms?'Envoyer le SMS de test':'Envoyer le courriel de test',key);break;
+ case 'receivedChannel':
+   channelForm('Réception du test','confirm','<label class="check"><input type="checkbox" name="received" required> Je confirme avoir reçu le test '+esc(c.reference)+' par '+(sms?'SMS':'courriel')+'.</label>','Confirmer le test',key);break;
+ case 'editChannel':
+   channelForm(channelLabels[key]+' automatique','save','<p>Ces réglages s’appliquent aux dossiers réels du comptoir et de Square, avec le consentement du client. Les anciens messages ne seront pas renvoyés.</p>'+
+     '<label class="check"><input type="checkbox" name="enabled" '+(c.mode==='client'?'checked':'')+'> Activer les envois transactionnels par '+(sms?'SMS':'courriel')+'</label>'+
+     '<label class="check"><input type="checkbox" name="reminders" '+(c.reminders?'checked':'')+'> Inclure les rappels de retour</label>','Enregistrer les envois',key);break;
+ case 'delegateChannels':
+   channelForm('Gestion des avis','delegate',s.delegated?'<p>Retirer l’accès aux réglages de communication de cette entreprise ? Les envois configurés resteront actifs.</p>':
+    '<label class="check"><input type="checkbox" name="enabled" required> Autoriser cette entreprise à configurer ses avis, à ajouter son propre compte Twilio et à envoyer des tests dans son espace.</label>',s.delegated?'Retirer ce droit':'Autoriser cet espace','');break
+ }
+}
 function squarePanel(){
  const cfg=data.payments;
  if(demo)return section('Paiements','wallet',tag('Simulation','blue')+'<p>Les paiements sont simulés dans cette démo. Aucun compte Square n’est connecté.</p>');
@@ -256,7 +325,7 @@ function draw(){
    break}
  case 'leads':html=toolbar('Demandes d’information',btn('Catalogue public','public','','external-link'))+
   section('Suivi des demandes','inbox',table(requests.map(r=>row('lead',r.id,[clientName(customer(r.cid)),esc(r.pids.map(id=>data.products[id].name).join(', ')),date(r.at,true),esc(r.source),tag(r.handled?'Traitée':'À traiter',r.handled?'green':'yellow')])),['Client','Produits','Date','Source','État']));break;
- case 'messages':html=toolbar('Communications',btn('Actualiser','refresh','','refresh-cw'))+
+ case 'messages':html=toolbar('Communications',channelButton()+btn('Actualiser','refresh','','refresh-cw'))+
   section('Confirmations, soumissions et rappels','mail','<p class="hint">Courriels · '+channels[data.deliveryModes.email]+' — SMS · '+channels[data.deliveryModes.sms]+'. Les dossiers de démonstration ne génèrent aucun envoi direct au client.</p>'+
   table(messages.map(m=>row('message',m.key,[esc(m.subject),esc(m.to),date(m.at,true),m.channel==='email'?'Courriel':'SMS',tag(m.status,m.status==='Simulé'?'blue':'yellow')])),['Objet','Destinataire prévu','Date','Canal','Statut']));break;
  case 'reports':{
@@ -266,9 +335,9 @@ function draw(){
  section('Activité sur 30 jours','file-text',summary([['Factures émises',invoices30.length],['Montant facturé',money(sum(invoices30,'amount'))],['Paiements enregistrés',money(sum(rec,'amount'))],['Demandes reçues',requests.filter(r=>r.at>=data.now-30*86400).length]]));break}
  case 'settings':{
  const c=data.config;
- html=toolbar('Paramètres')+squarePanel()+staffPanel()+section('Entreprise et tarification','settings',form('settings',fields(input('Entreprise','company',c.company,'text','required')+input('Adresse','address',c.address)+amount('Taxe (%)','tax',c.tax)+amount('Retard par heure commencée (% du jour)','percent',c.percent))+
+ html=toolbar('Paramètres',channelButton())+squarePanel()+staffPanel()+section('Entreprise et tarification','settings',form('settings',fields(input('Entreprise','company',c.company,'text','required')+input('Adresse','address',c.address)+amount('Taxe (%)','tax',c.tax)+amount('Retard par heure commencée (% du jour)','percent',c.percent))+
  '<p class="hint">Les nouveaux contrats utilisent ces taux. Une demi-journée dure 4 h, une journée 24 h et un mois 28 jours. L’heure locale est celle de Toronto.</p>'))+
- section('Services','messages-square',summary([['Paiement en ligne',data.square],['Courriel',channels[data.deliveryModes.email]],['SMS',channels[data.deliveryModes.sms]],['Rappels de retour','5 h, puis 1 h avant le retour'],['Boutique publique','Désactivée · vente par lien privé']]));
+ section('Services','messages-square',summary([['Paiement en ligne',data.square],['Courriel',channels[data.deliveryModes.email]],['SMS',channels[data.deliveryModes.sms]],['Rappels de retour',remindersLabel()],['Boutique publique','Désactivée · vente par lien privé']]));
  break}
  }
  box.innerHTML=html
@@ -279,7 +348,7 @@ function customerForm(id='',resume=false){
  const c=id?customer(id):{};
  show(id?'Modifier le client':'Nouveau client',form(resume?'newCustomer':'customer',fields(input('Nom ou entreprise','name',c.name,'text','required maxlength=100')+select('Type de client','type',data.types,c.type||'cash')+
  input('Courriel','email',c.email,'email')+input('Téléphone','phone',c.phone,'tel')+input('Adresse','address',c.address)+select('Avis de location','channel',{email:'Courriel',sms:'SMS',both:'Courriel et SMS',none:'Aucun'},c.channel))+
- '<label class="check"><input type="checkbox" name="consent" '+(c.consent?'checked':'')+'> Coordonnées vérifiées et accord du client pour les avis de transaction en production</label>'+input('Note interne','note',c.note),'Enregistrer',id))
+ '<label class="check"><input type="checkbox" name="consent" '+(c.consent?'checked':'')+'> Coordonnées vérifiées et accord du client pour les avis de transaction et les rappels</label>'+input('Note interne','note',c.note),'Enregistrer',id))
 }
 function productForm(id=''){
  const p=id?data.products[id]:{stock:1};
@@ -319,9 +388,10 @@ function newJob(state,cid='',rid='',draft=null){
  const lines=draft?.lines||r?.pids.map(pid=>({pid,qty:1}))||[{pid:'',qty:1}];
  show(({active:'Nouvelle location',quote:'Nouvelle soumission',booked:'Nouvelle réservation',order:'Commande client',sale:'Vente par lien privé'})[state],
  form('create',`<p>${tag(data.square,data.mode==='production'?'red':'blue')}</p>
- ${data.mode==='production'?'<label class="check"><input type="checkbox" name="realOrder" required> Ce dossier pourra recevoir de vrais paiements Square.</label>':''}
+ ${data.mode==='production'?'<label class="check"><input type="checkbox" name="realOrder" required> Ce dossier pourra recevoir de vrais paiements Square et envoyer les avis autorisés.</label>':''}
+ ${!sale&&data.mode==='simulation'&&values(data.deliveryModes).includes('client')?'<label class="check"><input type="checkbox" name="counter"> Dossier réel au comptoir · envoyer les avis autorisés, sans paiement en ligne</label>':''}
  <div class="clientpick">${select('Client','cid',opts,cid?'c'+cid:'','required')}${btn('Nouveau','newCustomer','','user-plus')}</div>
- ${sale?'<p class="hint">La vente retire les articles du stock de vente. Partagez ensuite le lien de paiement privé.</p>':fields(input('Début','start',start,'datetime-local','required')+input('Retour prévu','end',end,'datetime-local','required'))+
+ ${sale?'<p class="hint">La vente retire les articles du stock de vente. '+(data.mode==='production'?'Le client pourra payer avec son lien privé.':'Ce lien est réservé aux essais. Pour encaisser, activez Square en production avant de créer la vente.')+'</p>':fields(input('Début','start',start,'datetime-local','required')+input('Retour prévu','end',end,'datetime-local','required'))+
  '<div class="actions presets">'+[[4,'½ journée'],[24,'1 jour'],[168,'7 jours'],[672,'28 jours']].map(([n,t])=>btn(t,'length',n)).join('')+'</div>'}
  <div id="lines">${lines.map(l=>lineHTML(sale,l.pid,l.qty)).join('')}</div>
  ${btn('Ajouter un équipement','addLine','','plus','text')}<div id="estimate"></div>
@@ -375,7 +445,9 @@ function showJob(id){
  if(st==='active')actions+=primary('Enregistrer le retour','return',id,'package-check');
  if(canPay&&j.total>billed(j))actions+=btn('Facturer','invoice',id,'receipt');
  if(canPay&&balance(j)>0)actions+=btn('Saisir un paiement','payment',id,'banknote');
- if(enabled)actions+=btn(st==='quote'?'Envoyer la soumission':'Préparer l’avis','send',id,'send')+btn('Vue client','portal',id,'eye')+btn('Copier le lien','copy',id,'external-link');
+ const canSend=client(j).consent&&Object.keys(channelLabels).some(k=>[k,'both'].includes(client(j).channel)&&data.deliveryModes[k]==='client');
+ if(enabled)actions+=btn(st==='quote'?'Envoyer la soumission':j.payable&&canSend?'Envoyer le lien de paiement':'Préparer l’avis','send',id,'send')+btn('Vue client','portal',id,'eye')+
+   (j.payable?primary('Copier le lien de paiement','copy',id,'external-link'):btn(j.sale&&['simulation','sandbox'].includes(j.gateway?.env)?'Copier le lien de test':'Copier le lien','copy',id,'external-link'));
  actions+=btn('Imprimer','print','','printer');
  if(['active','booked','order'].includes(st))actions+=btn('Livraison','dispatch',id,'truck');
  if(['quote','order','booked','sale'].includes(st)&&!paidAny(j))actions+=btn('Annuler le dossier','cancel',id,'x','danger');
@@ -389,13 +461,13 @@ function confirmBox(title,body,op,id,label='Confirmer'){
 }
 function renderPublic(){
  const j=data.job;
- app.innerHTML=`<div class="public"><div class="publichead"><div><a href="${demo?endpoint.split('?')[0]:root}" aria-label="Retour au site">${logo}</a><span>${esc(data.config.company)} · ${data.mode==='production'?'Location et vente':'Démonstration'}</span>${j?btn('Imprimer','print','','printer'):btn('Ma demande ('+selection.size+')','inquiry','','clipboard-list','primary')}</div></div><main id="catalog"></main></div>`;
+ app.innerHTML=`<div class="public"><div class="publichead"><div><a href="${demo?endpoint.split('?')[0]:root}" aria-label="Retour au site">${logo}</a><span>${esc(data.config.company)} · ${data.mode==='counter'?'Location au comptoir':data.mode==='production'?'Location et vente':'Démonstration'}</span>${j?btn('Imprimer','print','','printer'):btn('Ma demande ('+selection.size+')','inquiry','','clipboard-list','primary')}</div></div><main id="catalog"></main></div>`;
  const box=$('#catalog');
  if(j){
    const buttons=j.pending?`<a class="btn primary" href="${esc(j.pending.url)}">Reprendre le paiement</a>${btn('Vérifier le paiement Square','verify',j.id,'refresh-cw')}`:values(data.options).map(o=>btn(({day:'Prolonger de 1 jour',half:'Prolonger de 4 h',balance:'Payer le solde'})[o.kind]+' · '+money(o.amount),'checkout',o.kind,'wallet',o.kind==='balance'?'primary':'')).join('');
    box.className='portal';box.innerHTML=section(data.labels[j.state]+' · L-'+j.id,'file-text',
     (j.state==='active'?'<div class="actions">'+btn('Confirmer le retour','confirm',j.id,'calendar-check')+btn('Demander un ramassage','pickup',j.id,'truck')+'</div><p>'+esc(j.response)+'</p>':'')+
-    '<div class="actions">'+buttons+'</div><p class="hint">'+(data.disabled?'Paiement indisponible. Communiquez avec le comptoir.':data.mode==='production'?'Paiement réel en CAD sur la page sécurisée de Square.':esc(data.square)+' · Aucun débit réel.')+'</p>'+documentBody(j));
+    '<div class="actions">'+buttons+'</div><p class="hint">'+(data.mode==='counter'?'Paiement au comptoir. Contactez l’équipe pour prolonger la location.':data.disabled?'Paiement indisponible. Communiquez avec le comptoir.':data.mode==='production'?'Paiement réel en CAD sur la page sécurisée de Square.':esc(data.square)+' · Aucun débit réel.')+'</p>'+documentBody(j));
    return
  }
  box.innerHTML=`<div class="intro"><div><h1>Équipement de location</h1><p>Choisissez vos outils et envoyez votre demande d’information.</p></div><label class="search">${icon('search')}<input id="catalogSearch" aria-label="Rechercher" placeholder="Rechercher un outil" value="${esc(query)}"></label></div>
@@ -446,7 +518,7 @@ async function accounts(result){
    const permission=p.square?btn('Retirer l’accès Square','squareRight',p.login,'wallet'):
       p.active||waiting?btn(p.company?'Autoriser Square':'Isoler et autoriser Square','squareRight',p.login,'wallet'):'';
    return '<div class="accessrow"><div><b>'+esc(p.name)+'</b> · '+esc(p.login)+' '+tag(p.active?'Actif':waiting?'À activer':'Inactif',p.active?'green':waiting?'yellow':'')+
-     scope+(waiting?'<small>Code valide jusqu’au '+date(p.until,true)+'</small>':'')+'</div><div class="actions">'+permission+btn('Nouveau code','reinvite',p.login)+
+     scope+(waiting?'<small>Code valide jusqu’au '+date(p.until,true)+'</small>':'')+'</div><div class="actions">'+(p.company?btn('Gérer les avis','channels',p.login,'messages-square'):'')+permission+btn('Nouveau code','reinvite',p.login)+
      (p.active||waiting?btn('Désactiver','disable',p.login,'','danger'):'')+'</div></div>'
  }).join('');
  show('Accès du personnel','<div class="actions">'+primary('Créer un accès','invite','','user')+'</div><p class="hint">Un nouvel accès partage les dossiers du site. Pour une entreprise cliente, choisissez « Isoler et autoriser Square » avant de lui remettre son code.</p>'+(list||empty('Aucun accès indépendant créé.')),true)
@@ -472,6 +544,9 @@ async function prepareAccess(obj,login){
 async function handle(op,arg,el){
  const [id,key,rid]=arg.split(':'), reopen=()=>showJob(id);
  switch(op){
+ case 'channels':await loadChannels(arg);break;
+ case 'channelBack':showChannels();break;
+ case 'testChannel':case 'editChannel':case 'twilio':case 'removeTwilio':case 'receivedChannel':case 'delegateChannels':channelDialog(op,arg);break;
  case 'menu':document.body.classList.toggle(innerWidth<=1000?'menu':'folded');break;
  case 'profile':profile();break;
  case 'logout':postPortal('logout');break;
@@ -525,7 +600,7 @@ async function handle(op,arg,el){
  case 'cancel':confirmBox('Annuler L-'+id,'Le stock sera libéré.','move',id+':cancel','Annuler le dossier');break;
  case 'send':{
     const j=job(id),c=client(j);
-    if(j.gateway?.env==='production'&&c.consent&&values(data.deliveryModes).includes('client')){
+    if(['production','counter'].includes(j.gateway?.env)&&c.consent&&Object.keys(channelLabels).some(k=>[k,'both'].includes(c.channel)&&data.deliveryModes[k]==='client')){
       confirmBox('Envoi au client','Confirmer l’envoi à '+c.name+' selon le canal choisi sur sa fiche ?','confirmSend',id,'Envoyer');break
     }
     await save('send',{id},()=>screen('messages'),'Avis ajouté aux communications');break}
@@ -578,6 +653,9 @@ document.addEventListener('submit',async e=>{
  e.preventDefault();const f=e.target, a=f.dataset.task,id=f.dataset.id;
  const obj=Object.fromEntries(new FormData(f));
  try{
+   if(a?.startsWith('channel.')){
+     await loadChannels(channelTarget,a.slice(8),{...obj,channel:id});return
+   }
    if(a==='invite'||a==='password'){
      if(busy)return;busy=true;
      try{
@@ -611,10 +689,13 @@ async function init(){
   }
   const oauth=admin&&location.hash.startsWith('#paiements');
   const manage=admin&&area==='joomla'&&location.hash==='#acces';
+  const communications=admin&&location.hash==='#communications';
+  if(communications)page='messages';
   if(manage)page='settings';
   if(oauth)page='settings';
   const r=await call('read');apply(r.data);render();
   if(manage&&data.payments)await accounts();
+  if(communications&&data.canManageChannels)await loadChannels('');
   if(oauth){
     const msg={failed:'Autorisation invalide ou expirée. Relancez la connexion.',refused:'Autorisation refusée.',check:'Compte connecté. Actualisez les établissements.',connected:'Compte connecté. Choisissez votre établissement.'}[location.hash.split('/')[2]];
     if(msg)toast(msg);history.replaceState(null,'',endpoint+'#paiements');

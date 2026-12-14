@@ -147,7 +147,7 @@ function addJob(array &$s,array $in,bool $sample=false,array $binding=['env'=>'s
     if (!$sample && in_array($state,['active','booked','sale'])) notify($s,$id,$sale?'Commande de vente':'Confirmation de location');
     return $id;
 }
-function notify(array &$s,int $id,string $subject):void {
+function notify(array &$s,int $id,string $subject,bool $reminder=false):void {
     $j=$s['jobs'][$id]; $c=$s['customers'][$j['cid']];
     if ($c['channel']==='none') return;
     $body="$subject · L-$id\n".implode(', ',array_map(fn($l)=>$l['qty'].' × '.$l['name'],$j['lines']));
@@ -156,7 +156,7 @@ function notify(array &$s,int $id,string $subject):void {
     foreach ($c['channel']==='both'?['email','sms']:[$c['channel']] as $channel) {
         $to=$c[$channel==='sms'?'phone':'email'];
         $key=nextId($s['messages']);
-        $s['messages'][$key]=compact('id','subject','body','channel','to')+['at'=>$s['now'],'status'=>'En attente','key'=>$key];
+        $s['messages'][$key]=compact('id','subject','body','channel','to','reminder')+['at'=>$s['now'],'status'=>'En attente','key'=>$key];
     }
 }
 function invoice(array &$s,array &$j,int $amount,string $title):void {
@@ -168,9 +168,13 @@ function tick(array &$s):void {
     foreach ($s['jobs'] as &$j) {
         if ($j['state']!=='active') continue;
         $id=$j['id']; $remaining=$j['end']-$s['now'];
-        if (!$j['response'] && ($j['reminders']===0 && $remaining<=18000 || $j['reminders']===1 && $remaining<=3600 && $s['now']-($j['lastReminder']??0)>=3600)) {
+        // A half-day rental starts inside the five-hour window. Send only the
+        // one-hour reminder, never a second message at checkout or after expiry.
+        $first=$j['reminders']===0 && $remaining<=18000 && $j['end']-max($j['start'],$j['created'])>18000;
+        $last=$remaining<=3600 && $j['reminders']<2 && $s['now']-($j['lastReminder']??$j['created'])>=3600;
+        if ($remaining>0 && !$j['response'] && ($first || $last)) {
             $j['reminders']++;
-            $j['lastReminder']=$s['now']; notify($s,$id,'Rappel de retour · confirmer ou prolonger');
+            $j['lastReminder']=$s['now']; notify($s,$id,($j['gateway']['env']??'')==='counter'?'Rappel de retour · confirmer ou demander le ramassage':'Rappel de retour · confirmer ou prolonger',true);
         }
         $cycle=array_sum(array_map(fn($l)=>$l['month']*$l['qty'],$j['lines']));
         for ($n=1;$n<=39 && after($j['start'],28*$n)<=min($j['end'],$s['now']);$n++) {

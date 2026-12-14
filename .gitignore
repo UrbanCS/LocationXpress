@@ -11,6 +11,9 @@ data.json
 *.lock
 square.key
 square.bin
+channels.key
+channels.bin
+cron.ok
 lx-data/
 access.json
 sessions-staff/
