@@ -63,6 +63,12 @@ function staffAdmin(string $dir,string $action,array $in,bool $authorized,int $n
                 $person['invitation']=hash('sha256',$code);
                 $person['until']=$now+86400;
                 $out=compact('login','code');
+            } elseif ($action==='renewInvite') {
+                // Extend only an unused first invitation. Never revive an expired or revoked code.
+                check($scope==='' && $person && ($in['revision']??null)===$person['revision'],'Actualisez la liste des accès.');
+                check(empty($person['password']) && !empty($person['invitation']) && $person['until']>$now,
+                    'Cette invitation ne peut plus être prolongée. Actualisez la liste des accès.');
+                $person['until']=$now+86400;
             } elseif (in_array($action,['grantReview','revokeReview'],true)) {
                 check($scope==='' && !empty($person['password']) && empty($person['employee']) && empty($person['company'])
                     && ($in['revision']??null)===$person['revision'],'Choisissez un compte partagé actif et actualisez ses droits.');

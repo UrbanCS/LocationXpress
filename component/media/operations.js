@@ -31,7 +31,7 @@ function employeeDialog(login=''){
    p?'Enregistrer les droits':'Créer l’invitation',login),true)
 }
 const teamEndpoint=()=>staff?'team.':'access.';
-const staffAction={grantReview:'Accès au relevé privé',revokeReview:'Retrait du relevé privé',invite:'Invitation',rights:'Autorisations',disable:'Désactivation',grantSquare:'Accès Square',revokeSquare:'Retrait Square'};
+const staffAction={renewInvite:'Invitation renouvelée pour 24 h',grantReview:'Accès au relevé privé',revokeReview:'Retrait du relevé privé',invite:'Invitation',rights:'Autorisations',disable:'Désactivation',grantSquare:'Accès Square',revokeSquare:'Retrait Square'};
 function accessHistory(events){
  if(!events?.length)return '';
  return '<details class="history"><summary>Historique des accès</summary>'+[...events].reverse().map(e=>

@@ -33,6 +33,20 @@ try {
     $sql=run($path,'read',[],true,$t,['company'=>$tenant])['data'];
     ok($sql===$original && run($base,'read',[],true,$t)['data']===$main,'données, numéros et liens intacts dans les deux espaces');
     ok(staffAdmin($base,'list',[],true,$t)['people'][0]===$person,'accès et invitation conservés');
+    $renewed=staffAdmin($base,'renewInvite',$person,true,$t+36000);
+    $pending=$renewed['people'][0];
+    ok($pending['until']===$t+36000+86400 && !$pending['active'] && !isset($renewed['code']) &&
+        $pending['company']===$tenant && $pending['square'] && $renewed['history'][array_key_last($renewed['history'])]['op']==='renewInvite',
+        'renouvellement depuis la confirmation sans code divulgué ni changement de droits');
+    refused(fn()=>staffAdmin($base,'renewInvite',$person,true,$t+36001),'aucun renouvellement sur une révision périmée');
+    refused(fn()=>staffAdmin($base,'renewInvite',$pending,true,$pending['until']),'aucune réactivation du code expiré');
+    refused(fn()=>staffAdmin($base,'renewInvite',$pending,false,$t+36001),'renouvellement réservé à Joomla');
+    $secret=bin2hex(random_bytes(16));
+    $active=LX\staffAuthenticate($base,'activate',['login'=>$pending['login'],'code'=>$invitation['code'],'password'=>$secret,'repeat'=>$secret],
+        $t+86401,'127.0.0.1');
+    ok($active['login']===$pending['login'],'code original accepté après son échéance initiale');
+    $used=staffAdmin($base,'list',[],true,$t+86402)['people'][0];
+    refused(fn()=>staffAdmin($base,'renewInvite',$used,true,$t+86402),'aucune prolongation après activation');
     $changed=run($path,'settings',['version'=>$sql['version'],'company'=>'Entreprise B','tax'=>'12','percent'=>3],true,$t,['company'=>$tenant]);
     ok(run($path,'read',[],true,$t)['data']['config']['company']==='Entreprise B' &&
         json_decode(file_get_contents($path.'/data.json'),true)['config']['company']==='Entreprise A','SQL seul utilisé après bascule, ancienne copie intacte');

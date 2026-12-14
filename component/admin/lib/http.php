@@ -1,7 +1,7 @@
 <?php
 namespace LX;
 require_once __DIR__.'/access.php';
-const LX_VERSION='1.6.2';
+const LX_VERSION='1.6.3';
 
 function inviteCookie(string $value,bool $local=false):void {
     setcookie($local?'LXActivation':'__Host-LXActivation',$value,['path'=>'/','httponly'=>true,'samesite'=>'Lax',

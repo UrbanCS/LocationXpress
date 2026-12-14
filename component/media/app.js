@@ -523,10 +523,11 @@ async function accounts(result){
    const assigned=reviewer&&p.reviewCompany&&peopleAccess.find(x=>!x.employee&&x.company===p.reviewCompany);
    const reviewButton=reviewer&&peopleAccess.some(x=>x.company&&!x.employee)?
      btn(assigned?'Retirer le relevé':'Partager un relevé','reviewRight',p.login,'package'):'';
+   const renewButton=!staff&&waiting&&!p.active?btn('Renouveler pour 24 h','renewInvite',p.login):'';
    const permission=p.employee?btn('Modifier les droits','employee',p.login,'settings'):p.square?btn('Retirer l’accès Square','squareRight',p.login,'wallet'):
       p.active||waiting?btn(p.company?'Autoriser Square':'Isoler et autoriser Square','squareRight',p.login,'wallet'):'';
    return '<div class="accessrow"><div><b>'+esc(p.name)+'</b> · '+esc(p.login)+' '+tag(p.active?'Actif':waiting?'À activer':'Inactif',p.active?'green':waiting?'yellow':'')+
-     scope+(assigned?'<small>Inventaire privé · '+esc(assigned.name)+' · Consultation et validation</small>':'')+(waiting?'<small>Code valide jusqu’au '+date(p.until,true)+'</small>':'')+'</div><div class="actions">'+(p.company&&!p.employee?btn('Inventaire privé','review',p.login,'package')+btn('Gérer les avis','channels',p.login,'messages-square'):'')+reviewButton+permission+btn('Nouveau code','reinvite',p.login)+
+     scope+(assigned?'<small>Inventaire privé · '+esc(assigned.name)+' · Consultation et validation</small>':'')+(waiting?'<small>Code valide jusqu’au '+date(p.until,true)+'</small>':'')+'</div><div class="actions">'+(p.company&&!p.employee?btn('Inventaire privé','review',p.login,'package')+btn('Gérer les avis','channels',p.login,'messages-square'):'')+reviewButton+permission+renewButton+btn('Nouveau code','reinvite',p.login)+
      (p.active||waiting?btn('Désactiver','disable',p.login,'','danger'):'')+'</div></div>'
  }).join('');
  show(staff?'Mon équipe':'Accès du personnel','<div class="actions">'+primary('Inviter un employé','employee','','user')+(staff?'':btn('Créer un accès','invite','','users'))+'</div><p class="hint">'+
@@ -579,6 +580,14 @@ async function handle(op,arg,el){
  case 'confirmDropLogo':await save('branding',{remove:true});break;
  case 'deposit':case 'chooseRefund':case 'refund':case 'refundCheck':financeDialog(op,job(id),key);break;
  case 'invite':case 'reinvite':invite(arg);break;
+ case 'renewInvite':{
+   const p=peopleAccess.find(x=>x.login===arg);
+   confirmBox('Renouveler l’invitation · '+p.name,'Le code actuel de '+p.login+' restera valide pendant 24 heures à compter de la confirmation. Aucun message ne sera envoyé.','confirmRenewInvite',arg,'Renouveler pour 24 h');break}
+ case 'confirmRenewInvite':{
+   const p=peopleAccess.find(x=>x.login===arg);
+   const result=(await call('access.renewInvite',{login:arg,revision:p.revision})).result;
+   await accounts(result);
+   toast('Même code valide jusqu’au '+date(result.people.find(x=>x.login===arg).until,true));break}
  case 'squareRight':{
    const p=peopleAccess.find(x=>x.login===arg);
    const message=p.square?'La personne conservera ses dossiers séparés. Les connexions Square et les paiements déjà configurés resteront en place.':
