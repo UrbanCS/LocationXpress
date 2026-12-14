@@ -111,6 +111,24 @@ dialog.wide{width:min(890px,95vw)}
 .dialoghead{border-bottom:1px solid var(--line);padding:14px 23px;position:sticky;top:0;background:white;z-index:1}
 .dialogbody{padding:20px 23px}
 .fields{grid-template-columns:1fr 1fr;gap:0 14px}
+.addressLookup{background:#f5f8fb;border:1px solid #dfe6ee;padding:13px 14px;border-radius:12px;margin:0 0 15px}
+.addressLookup label[for]{margin:0 0 7px}
+.addressTools{display:flex;gap:8px;align-items:stretch}
+.addressTools .openMaps{flex:none;background:#fff;border:1px solid #cbd3dd;color:#17385e;padding:8px 12px}
+.addressTools .openMaps svg{color:#c14b00}
+.addressLookup .hint,.addressFeedback{margin:7px 0 0;font-size:12px;line-height:1.5}
+.addressFeedback:empty{display:none}
+.addressFeedback{font-weight:600;color:#204e7e}
+.applyAddress{margin-top:9px;background:#233950;color:#fff}
+.addressMatches{margin-top:6px;background:#fff;border-radius:8px;border:1px solid #cbd3dd;overflow:hidden}
+.addressMatches [role=option]{padding:10px 12px;cursor:pointer;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.addressMatches [role=option]:hover,.addressMatches [aria-selected=true]{background:#fff1e6;color:#8d3500}
+.mapsCredit{display:block;margin:6px 12px;text-align:right;font:500 13px Arial,sans-serif;white-space:nowrap;color:#474747}
+@media(max-width:540px){
+ .addressTools{flex-direction:column}
+ .addressLookup{padding:11px}
+ .addressLookup input,.addressLookup~.fields input{font-size:16px}
+}
 label:not(.search){display:flex;flex-direction:column;gap:5px;font-weight:600;font-size:13px;margin:0 0 13px}
 input,select,textarea{width:100%;padding:10px;border:1px solid #cbd3dd;border-radius:8px;font-size:14px;font-weight:450;background:#fff}
 textarea{min-height:80px}

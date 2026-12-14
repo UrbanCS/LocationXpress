@@ -1,0 +1,18 @@
+const assert=require('node:assert/strict');
+const {pastedAddress,savedAddress,mapSearchUrl,contactLine}=require('../component/media/addresses.js');
+const canada={street:'12, rue du Parc, app. 8',city:'Gatineau',province:'QC',postal:'J8X 1A1'};
+assert.deepEqual(pastedAddress('12, rue du Parc, app. 8, Gatineau, QC J8X 1A1, Canada'),canada);
+assert.deepEqual(pastedAddress('12, rue du Parc, app. 8\nGatineau QC j8x1a1\nCanada'),canada);
+assert.deepEqual(pastedAddress('12, rue du Parc, app. 8, Gatineau, QC, J8X 1A1'),canada);
+assert.deepEqual(pastedAddress('123 Test Ave, Buffalo, NY 14201-1234, USA'),{street:'123 Test Ave',city:'Buffalo',province:'NY',postal:'14201-1234'});
+assert.equal(pastedAddress('12 rue Exemple, Gatineau, QC'),null);
+assert.equal(pastedAddress('Gatineau, QC J8X 1A1'),null);
+assert.deepEqual(savedAddress({address:'12, rue du Parc, app. 8, Gatineau, QC J8X 1A1'}),canada);
+assert.deepEqual(savedAddress({address:'Édifice B, entrée nord'}),{street:'Édifice B, entrée nord'});
+assert.deepEqual(savedAddress(canada),canada);
+const url=new URL(mapSearchUrl('  203 rue de l’Église & Est #4  '));
+assert.equal(url.origin+url.pathname,'https://www.google.com/maps/search/');
+assert.equal(url.searchParams.get('api'),'1');
+assert.equal(url.searchParams.get('query'),'203 rue de l’Église & Est #4');
+assert.equal(contactLine(Object.fromEntries(Object.entries(canada).map(([k,value])=>[k,{value}]))),'12, rue du Parc, app. 8, Gatineau, QC J8X 1A1');
+console.log('13 contrôles · collage, anciennes fiches et lien Google Maps');

@@ -1,5 +1,6 @@
 <?php
 require dirname(__DIR__).'/component/admin/lib/access.php';
+require_once dirname(__DIR__).'/component/admin/lib/places.php';
 use function LX\{run,backupTask,scheduledRuns,staffAdmin,createCompany,companyPath,readBackup,recoverCopy,saveState,loadState,generation};
 use LX\Records;
 $n=0;
@@ -18,6 +19,29 @@ try {
     $tenant=$person['company'];$path=companyPath($base,$tenant);
     $private=new LX\Vault($path,'Channels');
     $private->write(['delegated'=>true,'secret'=>'test-local-only']);
+    $fakeKey=bin2hex(random_bytes(18));
+    $maps=LX\placesAction($base,false,true,'save',['key'=>$fakeKey,'target'=>$tenant,'revision'=>'','limit'=>2],'local');
+    ok($maps['enabled'] && !str_contains(json_encode($maps),$fakeKey) && !str_contains(file_get_contents($path.'/places.bin'),$fakeKey),'clé de test chiffrée et absente de la réponse');
+    ok(!LX\placesEnabled($base,false) && !LX\placesEnabled($base,true) && LX\placesEnabled($path,false),'clé isolée par espace');
+    $transport=function($url,$headers,$payload=null)use($fakeKey) {
+        ok(in_array('X-Goog-Api-Key: '.$fakeKey,$headers,true) && !str_contains($url,$fakeKey),'clé dans l’en-tête serveur');
+        if ($payload!==null) {
+            $body=json_decode($payload,true);
+            ok($url==='https://places.googleapis.com/v1/places:autocomplete' && $body['input']==='Rue Exemple' && !str_contains($payload,'secret-name'),'seule la recherche est transmise');
+            return ['suggestions'=>[['placePrediction'=>['text'=>['text'=>'Rue Exemple'],'placeId'=>'fake_place']]]];
+        }
+        ok(str_starts_with($url,'https://places.googleapis.com/v1/places/fake_place?') && str_contains($url,'sessionToken='),'détails de la sélection dans la même session');
+        return ['addressComponents'=>array_map(fn($k,$v)=>['types'=>[$k],'longText'=>$v,'shortText'=>$k==='administrative_area_level_1'?'QC':$v],
+            ['route','street_number','locality','administrative_area_level_1','postal_code','subpremise'],['rue Exemple','41','Gatineau','Québec','J8X 1A1','5'])];
+    };
+    $args=['query'=>'Rue Exemple','session'=>'f8512979-7422-4804-b896-f2fbdc37d576','name'=>'secret-name'];
+    $suggestions=LX\placesAction($path,false,false,'suggest',$args,'local',$transport);
+    $picked=$args+$suggestions[0];
+    refused(fn()=>LX\placesAction($path,false,false,'details',$picked,'other',$transport),'sélection étrangère refusée');
+    $found=LX\placesAction($path,false,false,'details',$picked,'local',$transport);
+    ok($found===['street'=>'41 rue Exemple, app. 5','city'=>'Gatineau','province'=>'QC','postal'=>'J8X 1A1'],'répartition des résultats simulés en quatre champs');
+    refused(fn()=>LX\placesAction($path,false,false,'suggest',$args,'local',$transport),'limite journalière locale');
+    ok(!str_contains(file_get_contents($path.'/places-quota.json'),'Exemple'),'compteur sans recherche ni adresse');
     $original=run($path,'read',[],true,$t,['company'=>$tenant])['data'];
     $check=backupTask($base,'manual');
     ok($check['count']===1 && !$check['sql'],'sauvegarde privée sans modification de la source');
@@ -101,6 +125,9 @@ try {
     backupTask($base,'verify');
     ok($pdo->query('SELECT COUNT(*) FROM test_lx_records')->fetchColumn()===$rows,'restauration transactionnelle sans résidus');
     recoverCopy($base,$report['file'],$root.'/copy');
+    ok(LX\placesEnabled($root.'/copy/companies/'.$tenant,false),'restauration de la clé dans le bon espace');
+    $removed=LX\placesAction($base,false,true,'clear',['target'=>$tenant,'revision'=>$maps['revision']],'local');
+    ok(!$removed['enabled'] && !LX\placesEnabled($path,false),'retrait de la clé sans effet sur les autres réglages');
     ok((new LX\Vault($root.'/copy/companies/'.$tenant,'Channels'))->read()['secret']==='test-local-only','restauration isolée et déchiffrement du coffre');
     refused(fn()=>recoverCopy($base,$report['file'],$base),'aucun écrasement du site actif');
     $current=generation($base);

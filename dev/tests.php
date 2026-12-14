@@ -31,6 +31,19 @@ fails(fn()=>run($dir,'settings',['version'=>$version],true,$t),'rejet d’une mo
 $s=run($dir,'read',[],true,$t)['data'];
 ok(count($s['customers'])===11 && count($s['requests'][1]['pids'])===2,'fiche et demande multiproduit');
 $lead=$s['requests'][1];
+$fresh=$s['customers'][$lead['cid']];
+ok($fresh['postal']==='K1A 0B1' && $fresh['province']==='ON' && $fresh['city']==='Ottawa' && $fresh['street']===$inq['street'] &&
+   $fresh['address']===$lead['address'] && !$fresh['consent'],'adresse détaillée de la demande et consentement distinct du comptoir');
+$clientData=['name'=>'Client démo','channel'=>'none','type'=>'cash','street'=>'40, rue des Pins, app. 5','city'=>'Gatineau','province'=>'QC','postal'=>'j8x1a1'];
+$copy=$s;
+$new=action($copy,'customer',$clientData+['address'=>'À ignorer'],true,[])['id'];
+ok($copy['customers'][$new]['address']==='40, rue des Pins, app. 5, Gatineau, QC J8X 1A1','adresse recomposée côté serveur et appartement conservé');
+action($copy,'customer',['id'=>$new,'city'=>'Chelsea']+$clientData,true,[]);
+ok($copy['customers'][$new]['city']==='Chelsea' && $copy['customers'][$new]['address']==='40, rue des Pins, app. 5, Chelsea, QC J8X 1A1','correction de ville reflétée dans la fiche');
+ok(LX\customerAddress(['address'=>'Boîte postale 24, bâtiment B'],false)['address']==='Boîte postale 24, bâtiment B' &&
+   LX\customerAddress(['street'=>'','city'=>'Ottawa','province'=>'ON'],false)['address']==='Ottawa, ON','adresses anciennes et partielles acceptées au comptoir');
+fails(fn()=>LX\customerAddress(['address'=>'Adresse texte'],true),'adresse publique complète toujours exigée');
+fails(fn()=>LX\customerAddress(['street'=>str_repeat('x',199)]+$clientData,false),'adresse trop longue refusée sans troncature');
 ok($lead['address']==='123 rue Test, Ottawa, ON K1A 0B1' && $lead['delivery']===$lead['address'] &&
    $lead['start']===stamp('2026-12-15T08:30') && $lead['end']===$lead['start']+14400,'adresse et période transmises sans réservation');
 ok(LX\requestPeriod(['period'=>'month']+$inq,$t)['end']===stamp('2027-01-12T08:30'),'demande de 28 jours');

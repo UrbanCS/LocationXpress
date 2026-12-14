@@ -42,10 +42,24 @@ function product(array $p):array {
     check(!$r['saleStock'] || $r['price']>0,'Prix de vente obligatoire.');
     return $r;
 }
+function customerAddress(array $p,bool $public):array {
+    // Earlier versions sent a single free-form line. Keep it intact on older clients.
+    if (!$public && !array_intersect_key($p,array_flip(['street','city','province','postal']))) {
+        return ['address'=>field($p,'address',200)];
+    }
+    $street=field($p,'street',$public?90:200,$public);
+    $city=field($p,'city',50,$public);
+    $province=field($p,'province',35,$public);
+    $postal=mb_strtoupper(field($p,'postal',15,$public));
+    if (preg_match('/^([A-Z]\d[A-Z])\s*(\d[A-Z]\d)$/D',$postal,$m)) $postal=$m[1].' '.$m[2];
+    $address=implode(', ',array_filter([$street,$city,trim($province.' '.$postal)],'strlen'));
+    check(mb_strlen($address)<=200,'Limitez l’adresse complète à 200 caractères.');
+    return compact('street','city','province','postal','address');
+}
 function customer(array $p, bool $public=false):array {
     $r=['name'=>field($p,'name',100,true),'email'=>strtolower(field($p,'email',150,$public)),
-        'phone'=>field($p,'phone',24),'address'=>field($p,'address',200),'type'=>$public?'cash':field($p,'type'),
-        'note'=>$public?'':field($p,'note',500),'channel'=>$public?'email':field($p,'channel')];
+        'phone'=>field($p,'phone',24),'type'=>$public?'cash':field($p,'type'),
+        'note'=>$public?'':field($p,'note',500),'channel'=>$public?'email':field($p,'channel')]+customerAddress($p,$public);
     check(isset(TYPES[$r['type']]) && in_array($r['channel'],['email','sms','both','none'],true),'Type ou canal invalide.');
     check(!$r['email'] || filter_var($r['email'],FILTER_VALIDATE_EMAIL),'Courriel invalide.');
     check(!$r['phone'] || preg_match('/^\+?[\d ().-]{7,24}$/D',$r['phone']),'Téléphone invalide.');

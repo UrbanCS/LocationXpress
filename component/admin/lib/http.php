@@ -1,7 +1,8 @@
 <?php
 namespace LX;
 require_once __DIR__.'/access.php';
-const LX_VERSION='1.7.1';
+require_once __DIR__.'/places.php';
+const LX_VERSION='1.8.0';
 
 function inviteCookie(string $value,bool $local=false):void {
     setcookie($local?'LXActivation':'__Host-LXActivation',$value,['path'=>'/','httponly'=>true,'samesite'=>'Lax',
@@ -76,7 +77,9 @@ function serve(string $dir,string $root,bool $admin,string $csrf,string $user,bo
             check(is_array($in),'Requête invalide.');
             $a=field($in,'action',30,true);
             check($a!=='tick' && !str_starts_with($a,'_'),'Action privée.');
-            if (str_starts_with($a,'demoAccess.')) {
+            if (str_starts_with($a,'places.')) {
+                $payload=['result'=>placesAction($storage,$area==='demo',$joomlaManager,substr($a,7),$in,$csrf)];
+            } elseif (str_starts_with($a,'demoAccess.')) {
                 check($joomlaManager,'Gestion de la démo réservée à Joomla.');
                 $payload=['result'=>demoManage($dir,substr($a,11),$in,time())];
             } elseif ($area==='demo') {
@@ -146,6 +149,7 @@ function serve(string $dir,string $root,bool $admin,string $csrf,string $user,bo
     $assets=htmlspecialchars($root.'media/com_locationxpress/',ENT_QUOTES);
     $title=($area==='demo'?'Démo · ':'').($admin?'Gestion des locations':'Catalogue d’équipement');
     $version=LX_VERSION;
+    $places=placesEnabled($storage,$area==='demo');
     header('Content-Type: text/html; charset=utf-8');
     ?>
 <!doctype html>
@@ -155,9 +159,10 @@ function serve(string $dir,string $root,bool $admin,string $csrf,string $user,bo
 <script defer src="<?=$assets?>operations.js?v=<?=$version?>"></script>
 <script defer src="<?=$assets?>review.js?v=<?=$version?>"></script>
 <script defer src="<?=$assets?>fulfillment.js?v=<?=$version?>"></script>
+<script defer src="<?=$assets?>addresses.js?v=<?=$version?>"></script>
 <script defer src="<?=$assets?>invoice.js?v=<?=$version?>"></script>
 <script defer src="<?=$assets?>app.js?v=<?=$version?>"></script></head>
-<body data-company="<?=$company?>" data-area="<?=$area?>" data-root="<?=htmlspecialchars($root,ENT_QUOTES)?>" data-admin="<?=$admin?'1':'0'?>" data-token="<?=htmlspecialchars($csrf,ENT_QUOTES)?>" data-user="<?=htmlspecialchars($user,ENT_QUOTES)?>">
+<body data-places="<?=$places?'1':'0'?>" data-company="<?=$company?>" data-area="<?=$area?>" data-root="<?=htmlspecialchars($root,ENT_QUOTES)?>" data-admin="<?=$admin?'1':'0'?>" data-token="<?=htmlspecialchars($csrf,ENT_QUOTES)?>" data-user="<?=htmlspecialchars($user,ENT_QUOTES)?>">
 <div id="app"><p class="loading">Chargement de LocationXpress…</p></div>
 <dialog id="dialog"></dialog><div id="toast" role="status" aria-live="polite"></div>
 </body></html>

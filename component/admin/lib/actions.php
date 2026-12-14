@@ -53,9 +53,8 @@ function action(array &$s,string $a,array $in,bool $admin,array $settings):array
         $pids=array_unique(array_map('intval',(array)($in['pids']??[])));
         check($pids && count($pids)<=30,'Sélectionnez les produits.');
         foreach ($pids as $pid) check(isset($s['products'][$pid]) && $s['products'][$pid]['stock']>0,'Produit inconnu.');
-        $address=implode(', ',[field($in,'street',90,true),field($in,'city',50,true),
-            field($in,'province',35,true).' '.mb_strtoupper(field($in,'postal',15,true))]);
-        $c=customer(['address'=>$address]+$in,true);
+        $c=customer($in,true);
+        $address=$c['address'];
         $period=requestPeriod($in,$now);
         $dispatch=handoff(['driver'=>'']+$in,$c);
         unset($dispatch['driver']);

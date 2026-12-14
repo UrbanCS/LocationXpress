@@ -2,12 +2,12 @@
 <extension type="component" method="upgrade">
  <name>LocationXpress</name>
  <author>LocationXpress</author>
- <version>1.7.1</version>
+ <version>1.8.0</version>
  <description>Gestion des locations et catalogue de démonstration</description>
  <files folder="site"><filename>locationxpress.php</filename></files>
  <media destination="com_locationxpress" folder="media">
   <filename>app.js</filename><filename>operations.js</filename><filename>review.js</filename><filename>style.css</filename><filename>icons.svg</filename>
-  <filename>fulfillment.js</filename><filename>invoice.js</filename><filename>pdf-lib.min.js</filename><filename>pdf-lib-license.txt</filename>
+  <filename>fulfillment.js</filename><filename>addresses.js</filename><filename>invoice.js</filename><filename>pdf-lib.min.js</filename><filename>pdf-lib-license.txt</filename>
   <filename>inter.woff2</filename><filename>outils.png</filename><filename>lucide.txt</filename><filename>inter.txt</filename>
  </media>
  <administration>

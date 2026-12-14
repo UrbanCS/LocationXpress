@@ -13,7 +13,7 @@ function updateHandoff(f){
  const e=f.elements,delivery=e.handoff.value==='delivery',other=e.destination.value==='other';
  const online=f.dataset.task==='inquiry';
  const cid=e.cid?.value.slice(1)||f.dataset.customer;
- const address=online?[e.street.value,e.city.value,e.province.value,e.postal.value].filter(Boolean).join(', '):customer(cid)?.address;
+ const address=online?contactLine(e):customer(cid)?.address;
  const preview=$('.clientAddress',f);
  $('.deliveryOptions',f).hidden=!delivery;
  e.destination.disabled=!delivery;
@@ -34,11 +34,7 @@ function handoffText(r){
  return r.handoff==='delivery'||!r.handoff&&r.delivery?'Livraison · '+(r.delivery||'Adresse à confirmer'):'Ramassage au comptoir'
 }
 function scheduleInquiry(){
- return fields(input('Numéro et rue, appartement si applicable','street','','text','required autocomplete="street-address" maxlength="90"')+
-  input('Ville','city','','text','required autocomplete="address-level2" maxlength="50"')+
-  input('Province ou État','province','','text','required autocomplete="address-level1" maxlength="35"')+
-  input('Code postal','postal','','text','required autocomplete="postal-code" maxlength="15"'))+
-  handoffFields({},true)+fields(input('<span id="pickupLabel">Date de ramassage souhaitée</span>','pickupDate','','date','required min="'+day(data.now)+'"')+
+ return handoffFields({},true)+fields(input('<span id="pickupLabel">Date de ramassage souhaitée</span>','pickupDate','','date','required min="'+day(data.now)+'"')+
   input('Heure souhaitée (Toronto)','pickupTime','08:00','time','required')+
   select('Durée souhaitée','period',{'':'Choisir une durée',half:'Demi-journée (4 h)',day:'1 journée',week:'1 semaine',month:'4 semaines (28 jours)',custom:'Autre durée en jours'},'','required')+
   input('Nombre de jours','days',2,'number','min="1" max="1092" step="1"'))

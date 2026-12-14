@@ -335,7 +335,7 @@ function draw(){
  section('Activité sur 30 jours','file-text',summary([['Factures émises',invoices30.length],['Montant facturé',money(sum(invoices30,'amount'))],['Paiements bruts',money(sum(rec,'amount'))],['Remboursements confirmés',money(sum(jobs.flatMap(credits).filter(r=>r.at>=data.now-30*86400),'amount'))],['Dépôts détenus',money(jobs.reduce((v,j)=>v+heldAmount(j),0))],['Demandes reçues',requests.filter(r=>r.at>=data.now-30*86400).length]]));break}
  case 'settings':{
  const c=data.config;
- html=toolbar('Paramètres',channelButton()+(area==='joomla'&&data.payments?btn('Sauvegardes','maintenance','info','layers'):''))+squarePanel()+staffPanel()+brandPanel()+section('Entreprise et tarification','settings',form('settings',fields(input('Entreprise','company',c.company,'text','required')+input('Adresse','address',c.address)+amount('Taxe (%)','tax',c.tax)+amount('Retard par heure commencée (% du jour)','percent',c.percent))+
+ html=toolbar('Paramètres',channelButton()+(area==='joomla'&&data.payments?btn('Adresses Google','placesSettings','','search')+btn('Sauvegardes','maintenance','info','layers'):''))+squarePanel()+staffPanel()+brandPanel()+section('Entreprise et tarification','settings',form('settings',fields(input('Entreprise','company',c.company,'text','required')+input('Adresse','address',c.address)+amount('Taxe (%)','tax',c.tax)+amount('Retard par heure commencée (% du jour)','percent',c.percent))+
  '<p class="hint">Les nouveaux contrats utilisent ces taux. Une demi-journée dure 4 h, une journée 24 h et un mois 28 jours. L’heure locale est celle de Toronto.</p>'))+
  section('Services','messages-square',summary([['Paiement en ligne',data.square],['Courriel',channels[data.deliveryModes.email]],['SMS',channels[data.deliveryModes.sms]],['Rappels de retour',remindersLabel()],['Boutique publique','Désactivée · vente par lien privé']]));
  break}
@@ -346,9 +346,10 @@ const billed=j=>sum(j.bills,'amount');
 const summary=rows=>'<dl>'+rows.map(([l,v])=>'<div><dt>'+esc(l)+'</dt><dd>'+esc(v)+'</dd></div>').join('')+'</dl>';
 function customerForm(id='',resume=false){
  const c=id?customer(id):{};
- show(id?'Modifier le client':'Nouveau client',form(resume?'newCustomer':'customer',fields(input('Nom ou entreprise','name',c.name,'text','required maxlength=100')+select('Type de client','type',data.types,c.type||'cash')+
- input('Courriel','email',c.email,'email')+input('Téléphone','phone',c.phone,'tel')+input('Adresse','address',c.address)+select('Avis de location','channel',{email:'Courriel',sms:'SMS',both:'Courriel et SMS',none:'Aucun'},c.channel))+
+ show(id?'Modifier le client':'Nouveau client',form(resume?'newCustomer':'customer',contactFields(c,false)+
+ fields(select('Type de client','type',data.types,c.type||'cash')+select('Avis de location','channel',{email:'Courriel',sms:'SMS',both:'Courriel et SMS',none:'Aucun'},c.channel))+
  '<label class="check"><input type="checkbox" name="consent" '+(c.consent?'checked':'')+'> Coordonnées vérifiées et accord du client pour les avis de transaction et les rappels</label>'+input('Note interne','note',c.note),'Enregistrer',id))
+ bindAddressSearch($('form',modal))
 }
 function productForm(id=''){
  const p=id?data.products[id]:{stock:1};
@@ -482,9 +483,9 @@ function cards(){
 function inquiry(){
  if(!selection.size){toast('Sélectionnez au moins un équipement.');return}
  show('Demande d’information',form('inquiry','<p>'+[...selection].map(id=>esc(data.products[id].name)).join(' · ')+'</p><p class="hint">'+(demo?'Démo · Utilisez des coordonnées fictives. ':'')+'Aucune réservation ne sera créée.</p>'+
-  fields(input('Nom ou entreprise','name','','text','required maxlength="100" autocomplete="name"')+input('Courriel','email','','email','required maxlength="150" autocomplete="email"')+input('Téléphone (facultatif)','phone','','tel','maxlength="24" autocomplete="tel"'))+scheduleInquiry()+
+  contactFields({},true)+scheduleInquiry()+
  '<label>Votre demande<textarea name="body" required maxlength="600"></textarea></label><label class="check"><input type="checkbox" name="watch"> M’aviser de la disponibilité</label><label class="check"><input type="checkbox" required name="consent"> J’accepte la création de ma fiche pour le suivi de cette demande.</label><input hidden name="website" autocomplete="off">','Envoyer la demande'),true);
- updateHandoff($('form',modal))
+ bindAddressSearch($('form',modal));updateHandoff($('form',modal))
 }
 function csv(type){
  const columns=['Code','Nom','Catégorie','Quantité','Demi-journée','Jour','Semaine','28 jours','Prix vente','Stock vente','Détails'];
@@ -597,6 +598,10 @@ async function handle(op,arg,el){
  case 'doResetDemo':postPortal('reset');break;
  case 'pw':show('Changer mon mot de passe',form('password',input('Mot de passe actuel','current','','password','required autocomplete="current-password"')+input('Nouveau mot de passe','password','','password','required minlength="12" maxlength="72" autocomplete="new-password"')+input('Confirmer le nouveau mot de passe','repeat','','password','required minlength="12" maxlength="72" autocomplete="new-password"')+'<p class="hint">Au moins 12 caractères, jusqu’à 72 octets. Les autres sessions seront fermées.</p>'));break;
  case 'accounts':await accounts();break;
+ case 'placesSettings':await placesSettings();break;
+ case 'placesTarget':await placesSettings(arg);break;
+ case 'placesClear':confirmBox('Retirer la clé Google','Les suggestions seront désactivées dans cet espace. La recherche externe dans Google Maps et la saisie manuelle resteront disponibles.','placesRemove',arg,'Retirer la clé');break;
+ case 'placesRemove':await placesSettings(id,'clear',{revision:key});break;
  case 'demoGate':await demoGate();break;
  case 'demoRevoke':confirmBox('Révoquer le code','Les sessions seront bloquées à leur prochaine requête. La démo restera verrouillée jusqu’à la création d’un nouveau code.','confirmDemoRevoke',arg,'Révoquer');break;
  case 'confirmDemoRevoke':await demoGate('revoke',{revision:arg});break;
@@ -726,6 +731,7 @@ document.addEventListener('submit',async e=>{
  const obj=Object.fromEntries(new FormData(f));
  try{
    if(a==='demoIssue'){await demoGate('issue',{days:Number(obj.days),revision:id});return}
+   if(a==='placesSave'){await placesSettings(id,'save',obj);return}
    if(a==='migrate'){await maintenance('migrate',obj);return}
    if(a==='employee'){
      if(busy)return;busy=true;
@@ -803,9 +809,10 @@ async function init(){
   const oauth=admin&&location.hash.startsWith('#paiements');
   const manage=admin&&area==='joomla'&&location.hash==='#acces';
   const backups=admin&&area==='joomla'&&location.hash==='#sauvegardes';
+  const addresses=admin&&area==='joomla'&&location.hash==='#adresses';
   const privateCount=admin&&!demo&&location.hash.split('/')[0]==='#inventaire';
   if(privateCount)page=staff?'inventory':'settings';
-  if(backups)page='settings';
+  if(backups||addresses)page='settings';
   const communications=admin&&location.hash==='#communications';
   if(communications)page='messages';
   if(manage)page='settings';
@@ -814,6 +821,7 @@ async function init(){
   if(manage&&data.payments)await accounts();
   if(privateCount&&(data.payments||data.reviewAccess))await openReview(staff?'':location.hash.split('/')[1]);
   if(backups&&data.payments)await maintenance();
+  if(addresses&&data.payments)await placesSettings();
   if(communications&&data.canManageChannels)await loadChannels('');
   if(oauth){
     const msg={failed:'Autorisation invalide ou expirée. Relancez la connexion.',refused:'Autorisation refusée.',check:'Compte connecté. Actualisez les établissements.',connected:'Compte connecté. Choisissez votre établissement.'}[location.hash.split('/')[2]];

@@ -51,6 +51,9 @@ try{
  await a.req(front);
  ok((await a.api(front,'access.list')).status===422,'aucune liste des accès sur le catalogue');
  await a.req(admin);
+ const noKey=await a.api(admin,'places.info');
+ ok(noKey.result?.enabled===false&&!noKey.result.key&&(await a.api(front,'places.info')).status===422,'aucune clé Google par défaut et configuration privée');
+ ok((await a.api(front,'places.save',{target:'demo'})).status===422 && (await a.api(front,'places.suggest',{query:'Rue Exemple'})).status===422,'aucune activation publique ni appel externe sans clé');
  ok((await a.api(admin,'access.invite',identity,'invalid')).status===401,'protection CSRF');
  const issue=await a.api(admin,'access.invite',{...identity,here:true});
  ok(issue.result?.people.length===1 && !issue.result.code && a.cookies.has('LXActivation'),'activation sur cet appareil');
@@ -59,6 +62,7 @@ try{
  ok((await a.form(home,'activate',{password:'abc',repeat:'abc'})).status===422,'mot de passe trop court refusé');
  ok((await a.form(home,'activate',pass)).status===303 && prior!==a.cookies.get('LXStaff'),'activation et renouvellement de session');
  ok((await a.req(home)).text.includes('data-area="staff"'),'espace personnel sans Joomla');
+ ok((await a.api(home,'places.save')).status===422,'configuration Google réservée à Joomla');
  const data=(await a.api(home,'read')).data;
  ok(data.jobs && !data.payments && !JSON.stringify(data).includes(secret),'gestion sans clés ni secrets');
  ok((await a.api(home,'access.list')).status===422,'accès du personnel non administrable par un employé');
@@ -107,6 +111,7 @@ try{
  await a.req(demo);await b.req(demo);
  ok((await a.api(demo,'demoAccess.info')).status===422 && (await a.api(demo,'demoAccess.issue',{days:1,revision:state.revision})).status===422,'gestion du code inaccessible dans la démo');
  const original=(await a.api(demo,'read')).data;
+ ok((await a.api(demo,'places.info')).status===422 && (await a.api(demo,'places.details')).status===422,'la démo sans clé reste isolée des recherches facturées');
  ok(original.mode==='simulation' && !original.payments && original.deliveryModes.email==='simulation' && original.deliveryModes.sms==='simulation','aucun service externe en démo');
  const modified=await a.api(demo,'settings',{...original.config,company:'Essai privé',version:original.version});
  ok(modified.data?.config.company==='Essai privé','modifications dans la démo');

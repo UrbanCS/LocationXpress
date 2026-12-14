@@ -1,6 +1,6 @@
 # Vérification de la démo LocationXpress
 
-**14 décembre 2026 · Joomla · Version 1.7.1**
+**14 décembre 2026 · Joomla · Version 1.8.0**
 
 [Gestion](https://locationxpress.ca/gestion/) · [Démo sur invitation](https://locationxpress.ca/gestion/demo/) · [Accès du personnel](https://locationxpress.ca/administrator/index.php?option=com_locationxpress#acces) · [Catalogue public](https://locationxpress.ca/index.php?option=com_locationxpress) · [Paiements](https://locationxpress.ca/administrator/index.php?option=com_locationxpress#paiements)
 
@@ -29,6 +29,13 @@ La démo est installée. Le compte Square du client n’est pas connecté. Les p
 | Retard au pourcentage horaire | Fonctionnel en démo | Calcul au retour, taux appliqué au tarif journalier par heure commencée. Exemple de deux heures facturées pour une heure et une seconde. |
 | Couleurs des clients | Fonctionnel en démo | Vert au compte, jaune sur réception, rouge dépôt requis, noir bloqué, gris autre. Contrôle serveur des comptes bloqués. |
 | Présentation et téléphone | Fonctionnel en démo | Navigation sombre et orange, recherche, actions rapides, photos, répartition, départs sur 30 jours et alertes. Pas de défilement horizontal constaté sur les vues testées. |
+
+## Contrôles de la version 1.8.0
+
+- Les formulaires **Ajouter un client** et **Ma demande** proposent les mêmes coordonnées. Création, relecture et modification testées en local. La création rapide depuis une location reprend le client et son adresse avec appartement. Les anciens champs libres restent lisibles.
+- Recherche vérifiée sur une adresse publique dans Google Maps. Le collage répartit les champs et propose une confirmation avant de remplacer une adresse existante. Les deux formulaires tiennent sans débordement horizontal à 390 pixels. La commande `node dev/address-tests.cjs` ajoute 13 contrôles de format et de construction du lien.
+- Les suggestions Google Places ont été testées avec des réponses simulées, au clavier dans le navigateur et côté serveur. Les tests vérifient l’isolement des espaces, le chiffrement de la clé, le plafond de requêtes et la restauration. Aucune clé réelle n’a été saisie, aucun test Google Places facturable n’a été effectué.
+- Après installation, les trois espaces affichent **Recherche sans clé**. Les deux formulaires en ligne ont été vérifiés sans les envoyer. Les sauvegardes et les contrôles de restauration SQL ont réussi avant et après la mise à jour.
 
 ## Contrôles de la version 1.7.1
 
@@ -72,6 +79,6 @@ La démo est installée. Le compte Square du client n’est pas connecté. Les p
 
 ## Preuves reproductibles
 
-Les commandes `php dev/tests.php`, `php dev/square-tests.php`, `php dev/square-tests.php --company`, `node dev/portal-tests.mjs`, `php dev/channel-tests.php`, `php dev/storage-tests.php` et `php dev/finance-tests.php` exécutent respectivement 53, 53, 54, 91, 37, 42 et 16 contrôles (346 au total) sur des données temporaires. La suite du portail lance un serveur local et teste notamment la connexion, la révocation, la protection des formulaires et les données fictives de la démo. Les appels à Square, au transport de courriel et à Twilio sont simulés dans ces suites. Les essais incluent la signature des notifications, le refus d’un montant différent, une notification en double, les délais de paiement et l’isolement des contrats de démonstration.
+Les commandes `php dev/tests.php`, `php dev/square-tests.php`, `php dev/square-tests.php --company`, `node dev/portal-tests.mjs`, `php dev/channel-tests.php`, `php dev/storage-tests.php` et `php dev/finance-tests.php` exécutent respectivement 59, 53, 54, 95, 37, 54 et 16 contrôles (368 au total) sur des données temporaires. La suite du portail lance un serveur local et teste notamment la connexion, la révocation, la protection des formulaires et les données fictives de la démo. Les appels à Square, au transport de courriel et à Twilio sont simulés dans ces suites. Les essais incluent la signature des notifications, le refus d’un montant différent, une notification en double, les délais de paiement et l’isolement des contrats de démonstration.
 
 La feuille de route de la rencontre évoque aussi des intégrations comptables, GPS, marketing et un portail complet par client. Elles ne figurent pas parmi les fonctions livrées dans cette phase. Le lien individuel est limité au dossier concerné.

@@ -16,6 +16,9 @@ square.key
 square.bin
 channels.key
 channels.bin
+*places.key
+*places.bin
+*places-quota.json
 cron.ok
 lx-data/
 lx-restore-*/
