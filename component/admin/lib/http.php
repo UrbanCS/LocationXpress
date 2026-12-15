@@ -2,7 +2,7 @@
 namespace LX;
 require_once __DIR__.'/access.php';
 require_once __DIR__.'/places.php';
-const LX_VERSION='1.8.0';
+const LX_VERSION='1.9.0';
 
 function inviteCookie(string $value,bool $local=false):void {
     setcookie($local?'LXActivation':'__Host-LXActivation',$value,['path'=>'/','httponly'=>true,'samesite'=>'Lax',
@@ -39,6 +39,7 @@ function serve(string $dir,string $root,bool $admin,string $csrf,string $user,bo
     $ctx=['site'=>$site,'manager'=>$squareManager,'joomlaManager'=>$joomlaManager,'company'=>$company,'session'=>hash('sha256',$csrf)];
     if ($admin) {
         $ctx['rights']=$squareManager?RIGHTS:($member['rights']??STAFF_RIGHTS);
+        $ctx['companyStaff']=$area==='staff' && $company!=='';
         $ctx['actor']=$area==='staff'?$member['login']:'Joomla · '.$user;
     }
     $route=$area==='demo'?'':($_GET['lx']??'');
@@ -101,12 +102,13 @@ function serve(string $dir,string $root,bool $admin,string $csrf,string $user,bo
                 // A shared account keeps its home workspace. Only this request is scoped to the grant.
                 check(field($in,'target',40)==='','Sélection réservée à Joomla.');
                 $ctx['company']=$ctx['reviewCompany']=$reviewCompany;
+                $ctx['reviewBooking']=$member['reviewBooking']??'';
                 check(canReview($a,$ctx),'Accès limité à la consultation et au suivi du relevé.');
                 $reviewPath=companyPath($dir,$reviewCompany);
                 check(existsCompany($reviewPath),'Entreprise non disponible.');
                 $payload=run($reviewPath,$a,$in,true,null,$ctx);
             } elseif (str_starts_with($a,'channels.') || str_starts_with($a,'review.')) {
-                check($squareManager,'Accès réservé au responsable.');
+                check($squareManager || (str_starts_with($a,'review.') && canReview($a,$ctx)),'Accès réservé au responsable.');
                 $target=field($in,'target',40);
                 if ($target!=='') {
                     check($joomlaManager,'Sélection réservée à Joomla.');

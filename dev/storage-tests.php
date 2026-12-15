@@ -116,6 +116,42 @@ try {
     ok($review('info')['checks'][2]['note']==='privé' && $checked['rowsHash']===$preview['rowsHash'],'validation sans altérer les valeurs');
     foreach (['products','jobs','messages','customers'] as $key) ok($before[$key]===$db->read(generation($base),$tenant)[$key],$key.' intacts après validation');
     foreach ([true,false] as $admin) ok(!isset(run($path,'read',[],$admin,$t,['company'=>$tenant])['data']['stockReview']),'relevé exclu des réponses habituelles');
+    $owner=['companyStaff'=>true,'actor'=>'Équipe']+$ctx;
+    $rentalOnly=['manager'=>false,'rights'=>['rentals']]+$owner;
+    $full=run($path,'review.info',[],true,$t,$owner)['result'];
+    $desk=run($path,'review.info',[],true,$t,$rentalOnly)['result'];
+    ok($desk['limited'] && !$desk['booking']['setup'] && !isset($desk['checks'],$desk['columns']) && count($desk['rows'][2])===4,
+        'réservations par le personnel sans coûts ni annotations privées');
+    $setup=['name'=>'Outil interne','cat'=>'Test','day'=>75,'week'=>300,'month'=>900,'half'=>50,'stock'=>1,'confirmed'=>true];
+    $pick=['line'=>2,'qty'=>1,'setup'=>$setup];
+    $order=['tenant'=>$tenant,'sourceHash'=>$input['sourceHash'],'version'=>$full['booking']['version'],'cid'=>1,'handoff'=>'pickup',
+        'start'=>LX\local($t+86400),'end'=>LX\local($t+172800),'items'=>[$pick]];
+    $reserve=fn($p,$as)=>run($path,'review.reserve',$p,true,$t,$as);
+    refused(fn()=>$reserve($order,$rentalOnly),'configuration du stock refusée sans droit d’inventaire');
+    $prior=$db->read(generation($base),$tenant);
+    refused(fn()=>$reserve(['items'=>[$pick,['line'=>4]+$pick]]+$order,$owner),'lignes identiques du comptage traitées comme un seul stock');
+    refused(fn()=>$reserve(['items'=>[['qty'=>2]+$pick]]+$order,$owner),'surallocation refusée à la première réservation');
+    refused(fn()=>$reserve(['items'=>[['setup'=>['day'=>0]+$setup]+$pick]]+$order,$owner),'tarif manquant refusé');
+    ok($prior===$db->read(generation($base),$tenant),'aucune écriture partielle après refus');
+    $reservation=$reserve($order,$owner);
+    $id=$reservation['result']['id'];
+    $j=$reservation['data']['jobs'][$id];
+    $pid=$j['lines'][0]['pid'];
+    $item=$reservation['data']['products'][$pid];
+    ok($j['state']==='booked' && $j['net']===7500 && $item['reviewLine']===2 && $j['cid']===1,'réservation au dossier du client au tarif confirmé');
+    $reuse=['version'=>$reservation['data']['version'],'items'=>[['line'=>4,'qty'=>1]]]+$order;
+    refused(fn()=>$reserve($reuse,$owner),'conflit entre deux lignes ayant les mêmes identifiants');
+    $otherDates=['start'=>$order['end'],'end'=>LX\local($t+259200)]+$reuse;
+    $next=$reserve($otherDates,$rentalOnly);
+    ok($next['data']['jobs'][$next['result']['id']]['lines'][0]['pid']===$pid &&
+        count($next['data']['products'])===count($prior['products'])+1,'tarifs réutilisés et second créneau réservé sans doubler le stock');
+    $edit=['version'=>$next['data']['version'],'id'=>$pid,'sku'=>'PUBLIC','name'=>'Interne modifié','reviewLine'=>null]+$setup;
+    $edited=run($path,'product',$edit,true,$t,$owner)['data'];
+    $pub=run($path,'read',[],false,$t,['company'=>$tenant])['data'];
+    ok($edited['products'][$pid]['reviewLine']===2 && $edited['products'][$pid]['sku']===$item['sku'] &&
+        !isset($pub['products'][$pid]) && !str_contains(json_encode($pub),'Interne modifi'),'confidentialité conservée après modification et relecture SQL');
+    $csv="Code;Nom;Catégorie;Quantité;Jour\n".$item['sku'].";Import;Cat;3;20";
+    refused(fn()=>run($path,'import',['version'=>$edited['version'],'file'=>base64_encode($csv)],true,$t,$owner),'réimport sur une fiche privée refusé');
     $new=createCompany($base,'Nouvelle entreprise',$t);
     ok(!is_file(companyPath($base,$new).'/data.json') && LX\existsCompany(companyPath($base,$new)),'nouvel espace directement en SQL');
     ok(scheduledRuns($base)===3 && scheduledRuns($base)===3,'exécution planifiée sur trois espaces');

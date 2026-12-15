@@ -61,10 +61,16 @@ function run(string $dir,string $a,array $in,bool $admin,?int $time=null,array $
         if (str_starts_with($a,'review.')) {
             check($admin && canReview($a,$ctx) && $tenant!=='main' && ($ctx['company']??'')===$tenant,'Espace privé requis.');
             require_once __DIR__.'/review.php';
+        }
+        if (str_starts_with($a,'review.') && $a!=='review.reserve') {
             // No inventory updates, contract processing or notification delivery during review.
             $previous=loadState($base,$tenant,$path);
             check($previous!==null,'Entreprise non disponible.');
             $state=$previous;
+            if ($a==='review.availability') {
+                $state['now']=$now;
+                return ['result'=>reviewAvailability($state,$in,$tenant)];
+            }
             $result=stockReview($state,substr($a,7),$in,$tenant,$now);
             if ($state!==$previous) {
                 $state['now']=$now;
@@ -73,7 +79,7 @@ function run(string $dir,string $a,array $in,bool $admin,?int $time=null,array $
                 saveState($base,$tenant,$path,$state,$previous);
                 $result['newVersion']=$state['version'];
             }
-            return ['result'=>$result];
+            return ['result'=>reviewView($result,$state,$ctx)];
         }
         $settings['rights']=$ctx['rights']??RIGHTS;
         $square=new SquareGateway($dir,$ctx,$now);
@@ -111,6 +117,16 @@ function run(string $dir,string $a,array $in,bool $admin,?int $time=null,array $
         $s['now']=$now;
         $before=$s;
         if ($a==='tick') $square->cron($s);
+        $delegated=$a==='review.reserve' && !empty($ctx['reviewCompany']);
+        if ($delegated) {
+            // A shared user may only submit a new counter booking. No reading,
+            // processing or notification of any other contract in this workspace.
+            $result=reviewReserve($s,$in,$ctx,$settings);
+            auditChange($s,$a,$ctx['actor'],$result['id']);
+            $s['version']++;
+            saveState($base,$tenant,$path,$s,$stored);
+            return ['result'=>$result];
+        }
         if ($a==='tick' || $admin) tick($s);
         if (!$admin && $a!=='tick' && !empty($in['token'])) {
             $requested=$s['jobs'][(int)($in['id']??0)]??null;
@@ -118,7 +134,9 @@ function run(string $dir,string $a,array $in,bool $admin,?int $time=null,array $
         }
         $readonly=in_array($a,['read','availability','tick','_hook','verify'],true);
         if (!$readonly && $admin) check((int)($in['version']??0)===$s['version'],'Données modifiées ailleurs. Actualisez avant de réessayer.');
-        if ($a==='_hook') {
+        if ($a==='review.reserve') {
+            $result=reviewReserve($s,$in,$ctx,$settings);
+        } elseif ($a==='_hook') {
             $square->webhook($s,$in);
             $result=[];
         } elseif (str_starts_with($a,'square.')) {

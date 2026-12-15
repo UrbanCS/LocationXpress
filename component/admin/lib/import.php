@@ -82,6 +82,7 @@ function importStock(array &$s,array $in):array {
             check(!isset($seen[$sku]),"Code $sku en double.");
             $seen[$sku]=true;
             $id=$ids[$sku]??0; $old=$s['products'][$id]??[]; $updated+=(int)!!$id;
+            check(!isset($old['reviewLine']),'Modifiez cet équipement dans l’inventaire complet.');
             $day=number($p['day']??'',1000000,0.01);
             check(isset($p['stock']),'Stock requis.');
             $p+=['half'=>round(.75*$day,2),'week'=>4*$day,'month'=>12*$day,

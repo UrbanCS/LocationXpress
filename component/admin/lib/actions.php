@@ -9,6 +9,14 @@ const PAYMENT_LABELS=['counter'=>'Paiement au comptoir','simulation'=>'Simulatio
 function updateProduct(array &$s,array $p,int $id):int {
     if (!$id) $id=nextId($s['products']);
     else check(isset($s['products'][$id]),'Produit introuvable.');
+    // Only a reservation from the original sheet can create this association.
+    // Editing a rental item can never turn it into a public product.
+    if (isset($s['products'][$id]['reviewLine'])) {
+        $p['reviewLine']=$s['products'][$id]['reviewLine'];
+        $p['sku']=$s['products'][$id]['sku'];
+    }
+    if (isset($p['reviewLine'])) check(!$p['saleStock'] && !$p['price'],'Équipement réservé à la location interne.');
+    else check(!str_starts_with($p['sku'],'LX-INV-'),'Ce préfixe est réservé à l’inventaire complet.');
     foreach ($s['products'] as $k=>$old) check($k==$id || $old['sku']!==$p['sku'],'Code en double : '.$p['sku']);
     check($p['stock']-$p['service']>=peak($s,$id,$s['now'],PHP_INT_MAX),
         'Stock déjà engagé pour '.$p['name'].'. Vérifiez les réservations.');
@@ -52,7 +60,7 @@ function action(array &$s,string $a,array $in,bool $admin,array $settings):array
         $s['limits'][$key]=['time'=>$now,'n'=>$n+1];
         $pids=array_unique(array_map('intval',(array)($in['pids']??[])));
         check($pids && count($pids)<=30,'Sélectionnez les produits.');
-        foreach ($pids as $pid) check(isset($s['products'][$pid]) && $s['products'][$pid]['stock']>0,'Produit inconnu.');
+        foreach ($pids as $pid) check(isset($s['products'][$pid]) && inCatalog($s['products'][$pid]),'Produit inconnu.');
         $c=customer($in,true);
         $address=$c['address'];
         $period=requestPeriod($in,$now);
@@ -208,7 +216,7 @@ function present(array $s,bool $admin,array $in,array $settings):array {
     foreach ($s['products'] as $pid=>$p) {
         $p['free']=available($s,$pid,$s['now'],$s['now']+1);
         if ($admin) $s['products'][$pid]=$p;
-        elseif ($p['stock']>0) $out['products'][$pid]=array_intersect_key($p,array_flip(['name','id','cat','details','pic','free','sku']));
+        elseif (inCatalog($p)) $out['products'][$pid]=array_intersect_key($p,array_flip(['name','id','cat','details','pic','free','sku']));
     }
     if ($admin) {
         $rights=$settings['rights']??RIGHTS;

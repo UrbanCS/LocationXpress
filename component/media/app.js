@@ -135,7 +135,7 @@ const primary=(l,o,a='',i='plus')=>btn(l,o,a,i,'primary');
 const table=(rows,titles)=>cells(rows,titles,'simple');
 const matches=(...items)=>fold(items.join(' ')).includes(fold(query));
 function inventory(list){
- return table(list.map(p=>row('product',p.id,[`<span class="tool">${pic(p)}<span>${esc(p.name)}<small>${esc(p.sku)}</small></span></span>`,esc(p.cat),tag(p.free+' / '+p.stock,p.free?'green':'red'),p.service+' en entretien',money(p.day)+' / j'])),['Équipement','Catégorie','Disponible','Service','Tarif'])
+ return table(list.map(p=>row('product',p.id,[`<span class="tool">${pic(p)}<span>${esc(p.name)}<small>${esc(p.sku)}</small>${p.reviewLine?tag('Hors catalogue','blue'):''}</span></span>`,esc(p.cat),tag(p.free+' / '+p.stock,p.free?'green':'red'),p.service+' en entretien',money(p.day)+' / j'])),['Équipement','Catégorie','Disponible','Service','Tarif'])
 }
 function people(list){
  return table(list.map(c=>row('client',c.id,[clientName(c),esc(c.email),esc(c.phone),tag(data.types[c.type],c.type),jobs.filter(j=>j.cid===c.id).length+' dossiers'])),['Client','Courriel','Téléphone','Paiement','Historique'])
@@ -313,7 +313,7 @@ function draw(){
  case 'clients':html=toolbar('Clients',primary('Ajouter un client','customer'))+section('Fiches clients','users',people(customers));break;
  case 'inventory':case 'service':{
    let list=products.filter(p=>(!category||p.cat===category)&&(page!=='service'||p.service));
-   html=toolbar(nav[page][0],(staff&&(data.reviewAccess||company&&data.payments)?btn('Inventaire privé','review','','package'):'')+btn('Importer','import','','upload')+btn('Exporter','export','stock','download')+primary('Ajouter un outil','product'))+
+   html=toolbar(nav[page][0],(staff&&(data.reviewAccess||company&&(data.payments||allowed('rentals')))?btn('Inventaire complet','review','','package'):'')+btn('Importer','import','','upload')+btn('Exporter','export','stock','download')+primary('Ajouter un outil','product'))+
     section(category||list.length+' produits','package',inventory(list),category?btn('Tout voir','page','inventory','x'):'');
    if(page==='service')html+=section('Travaux prévus','wrench',list.map(p=>'<p><strong>'+esc(p.name)+'</strong> · '+esc(p.serviceNote||'À préciser')+'</p>').join('')+btn('Gérer le parc','page','inventory','arrow-right'));
    break}
@@ -354,14 +354,14 @@ function customerForm(id='',resume=false){
 function productForm(id=''){
  const p=id?data.products[id]:{stock:1};
  const dollars=(l,f)=>amount(l,f,(p[f]||0)/100);
- show(id?'Modifier l’équipement':'Ajouter un outil',form('product',fields(
- input('Code','sku',p.sku,'text','required')+input('Nom','name',p.name,'text','required')+
+ show(id?'Modifier l’équipement':'Ajouter un outil',(p.reviewLine?'<p>'+tag('Hors catalogue','blue')+' Inventaire complet · Ligne '+p.reviewLine+'</p>':'')+form('product',fields(
+ input('Code','sku',p.sku,'text',p.reviewLine?'readonly':'required')+input('Nom','name',p.name,'text','required')+
  input('Catégorie','cat',p.cat,'text','required list="categories"')+'<datalist id="categories">'+cats().map(g=>'<option>'+esc(g.name)+'</option>').join('')+'</datalist>'+
  select('Illustration','pic',['Mini-pelle','Nacelle','Génératrice','Scie','Plaque','Perforateur','Générique'],p.pic??6)+
  amount('Unités de location','stock',p.stock,1)+amount('En entretien','service',p.service||0,1)+
  dollars('Demi-journée ($)','half')+dollars('Journée ($)','day')+dollars('Semaine ($)','week')+dollars('28 jours ($)','month')+
- dollars('Prix de vente ($)','price')+amount('Stock de vente','saleStock',p.saleStock||0,1))+
- input('Description publique','details',p.details)+input('Travaux à prévoir','serviceNote',p.serviceNote),'Enregistrer',id))
+ (p.reviewLine?'':dollars('Prix de vente ($)','price')+amount('Stock de vente','saleStock',p.saleStock||0,1)))+
+ input(p.reviewLine?'Description interne':'Description publique','details',p.details)+input('Travaux à prévoir','serviceNote',p.serviceNote),'Enregistrer',id))
 }
 function showClient(id){
  const c=customer(id);
@@ -377,7 +377,7 @@ function lead(id){
  '<div class="actions">'+primary('Préparer une soumission','new','quote:'+c.id+':'+id)+btn('Voir la fiche','client',c.id)+(!r.handled?btn('Marquer comme traitée','handle',id):'')+'</div>')
 }
 function lineHTML(sale,pid='',qty=1){
- const options=Object.fromEntries([['','Sélectionner un outil'],...products.filter(p=>sale?p.saleStock:p.stock).map(p=>['p'+p.id,p.name+' · '+money(sale?p.price:p.day)+(sale?'':' / j')])]);
+ const options=Object.fromEntries([['','Sélectionner un outil'],...products.filter(p=>sale?p.saleStock:p.stock).map(p=>['p'+p.id,p.name+(p.reviewLine?' · '+p.sku+' · Hors catalogue':'')+' · '+money(sale?p.price:p.day)+(sale?'':' / j')])]);
  return `<div class="line">${select('Équipement','pid',options,pid?'p'+pid:'','required')}${input('Qté','qty',qty,'number','min=1 required')}${ib('Retirer','remove','x')}<small class="free"></small></div>`
 }
 function readOrder(){
@@ -408,6 +408,9 @@ function shift(start,h){
  return new Date(+t+h*3600000).toISOString().slice(0,16)
 }
 let counter=0;
+function rentalPrice(p,days,half){
+ return Math.floor(days/28)*p.month+Math.min(p.month,Math.floor(days%28/7)*p.week+Math.min(p.week,days%7*p.day+half*p.half))
+}
 async function estimate(){
  const n=++counter, o=readOrder(),sale=o.state==='sale';
  const span=(Date.parse(o.end+'Z')-Date.parse(o.start+'Z'))/3600000;
@@ -415,7 +418,7 @@ async function estimate(){
  let net=0;
  for(const l of o.lines){
    const p=data.products[l.pid];if(!p)continue;
-   net+=l.qty*(sale?p.price:Math.floor(days/28)*p.month+Math.min(p.month,Math.floor(days%28/7)*p.week+Math.min(p.week,days%7*p.day+half*p.half)))
+   net+=l.qty*(sale?p.price:rentalPrice(p,days,half))
  }
  $('#estimate').textContent=!sale&&!(span>0)?'Vérifiez la période.':'Total estimé avec taxes · '+money(net+Math.round(net*data.config.tax/100));
  try{
@@ -490,7 +493,7 @@ function inquiry(){
 function csv(type){
  const columns=['Code','Nom','Catégorie','Quantité','Demi-journée','Jour','Semaine','28 jours','Prix vente','Stock vente','Détails'];
  let rows=type==='finance'?financeExport():type==='bills'?[['Facture','Contrat','Client','Date','Montant CAD'],...invoices().map(b=>[b.number,b.j.id,client(b.j).name,day(b.at),b.amount/100])]:
- [columns,...(type==='stock'?products.map(p=>[p.sku,p.name,p.cat,p.stock,p.half/100,p.day/100,p.week/100,p.month/100,p.price/100,p.saleStock,p.details]):[['OUT-01','Outil exemple','Outillage',3,45,60,240,720,0,0,'']])];
+ [columns,...(type==='stock'?products.filter(p=>!p.reviewLine).map(p=>[p.sku,p.name,p.cat,p.stock,p.half/100,p.day/100,p.week/100,p.month/100,p.price/100,p.saleStock,p.details]):[['OUT-01','Outil exemple','Outillage',3,45,60,240,720,0,0,'']])];
  const text=rows.map(r=>r.map(x=>'"'+String(x).replace(/^(\s*[=+@-])/,"'$1").replaceAll('"','""')+'"').join(';')).join('\r\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+text],{type:'text/csv;charset=utf-8'}));a.download='LocationXpress-'+type+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)
 }
@@ -553,7 +556,7 @@ async function accounts(result){
    const permission=p.employee?btn('Modifier les droits','employee',p.login,'settings'):p.square?btn('Retirer l’accès Square','squareRight',p.login,'wallet'):
       p.active||waiting?btn(p.company?'Autoriser Square':'Isoler et autoriser Square','squareRight',p.login,'wallet'):'';
    return '<div class="accessrow"><div><b>'+esc(p.name)+'</b> · '+esc(p.login)+' '+tag(p.active?'Actif':waiting?'À activer':'Inactif',p.active?'green':waiting?'yellow':'')+
-     scope+(assigned?'<small>Inventaire privé · '+esc(assigned.name)+' · Consultation et validation</small>':'')+(waiting?'<small>Code valide jusqu’au '+date(p.until,true)+'</small>':'')+'</div><div class="actions">'+(p.company&&!p.employee?btn('Inventaire privé','review',p.login,'package')+btn('Gérer les avis','channels',p.login,'messages-square'):'')+reviewButton+permission+renewButton+btn('Nouveau code','reinvite',p.login)+
+     scope+(assigned?'<small>Inventaire complet · '+esc(assigned.name)+' · Consultation et validation'+(p.reviewBooking?' · Réservations autorisées':'')+'</small>':'')+(waiting?'<small>Code valide jusqu’au '+date(p.until,true)+'</small>':'')+'</div><div class="actions">'+(p.company&&!p.employee?btn('Inventaire complet','review',p.login,'package')+btn('Gérer les avis','channels',p.login,'messages-square'):'')+reviewButton+(assigned?btn(p.reviewBooking?'Retirer les réservations':'Autoriser les réservations','bookingRight',p.login,'calendar-check'):'')+permission+renewButton+btn('Nouveau code','reinvite',p.login)+
      (p.active||waiting?btn('Désactiver','disable',p.login,'','danger'):'')+'</div></div>'
  }).join('');
  show(staff?'Mon équipe':'Accès du personnel','<div class="actions">'+primary('Inviter un employé','employee','','user')+(staff?'':btn('Créer un accès','invite','','users')+btn('Code de la démo','demoGate'))+'</div><p class="hint">'+
@@ -582,6 +585,10 @@ async function handle(op,arg,el){
  const [id,key,rid]=arg.split(':'), reopen=()=>showJob(id);
  switch(op){
  case 'reviewRight':reviewRight(arg);break;
+ case 'bookingRight':bookingRight(arg);break;
+ case 'reviewBook':bookReview(arg);break;
+ case 'reviewSelect':reviewSelect(arg);break;
+ case 'reviewDuration':reviewDuration(arg);break;
  case 'review':await openReview(arg);break;
  case 'reviewImport':await reviewCall('import',{file:review.file,sourceHash:review.preview.sourceHash});break;
  case 'reviewLine':reviewLine(arg);break;
@@ -764,13 +771,14 @@ document.addEventListener('submit',async e=>{
      } finally{busy=false}
      return
    }
-   if(a==='grantReview'||a==='revokeReview'){
+   if(a==='reviewReserve'){await submitReview(f);return}
+   if(['grantReview','revokeReview','allowBooking','denyBooking'].includes(a)){
      if(busy)return;
      busy=true;
      try{
        const p=peopleAccess.find(x=>x.login===id);
        await accounts((await call('access.'+a,{login:id,revision:p.revision,target:obj.target})).result);
-       toast(a==='grantReview'?'Accès au relevé accordé':'Accès au relevé retiré')
+       toast(staffAction[a])
      }finally{busy=false}
      return
    }
@@ -819,7 +827,7 @@ async function init(){
   if(oauth)page='settings';
   const r=await call('read');apply(r.data);render();
   if(manage&&data.payments)await accounts();
-  if(privateCount&&(data.payments||data.reviewAccess))await openReview(staff?'':location.hash.split('/')[1]);
+  if(privateCount&&(data.payments||data.reviewAccess||staff&&company&&allowed('rentals')))await openReview(staff?'':location.hash.split('/')[1]);
   if(backups&&data.payments)await maintenance();
   if(addresses&&data.payments)await placesSettings();
   if(communications&&data.canManageChannels)await loadChannels('');

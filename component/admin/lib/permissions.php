@@ -11,7 +11,15 @@ const ACTION_RIGHTS=[
     'invoice'=>'billing','payment'=>'billing','deposit'=>'billing','cancelLink'=>'billing','verify'=>'billing',
     'refund'=>'refunds','refundCheck'=>'refunds','settings'=>'settings','branding'=>'settings',
 ];
+function canBookInventory(array $ctx):bool {
+    $company=$ctx['company']??'';
+    if (!$company || !in_array('rentals',$ctx['rights']??[],true)) return false;
+    if (!empty($ctx['companyStaff'])) return true;
+    return ($ctx['reviewCompany']??'')===$company && ($ctx['reviewBooking']??'')===$company;
+}
 function canReview(string $op,array $ctx):bool {
+    if (in_array($op,['review.reserve','review.availability'],true)) return canBookInventory($ctx);
+    if ($op==='review.info' && canBookInventory($ctx)) return true;
     return !empty($ctx['manager']) || (in_array($op,['review.info','review.check'],true)
         && !empty($ctx['reviewCompany']) && $ctx['reviewCompany']===($ctx['company']??''));
 }

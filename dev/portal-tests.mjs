@@ -249,7 +249,44 @@ try{
  ok(followed.result?.checks[2].checked && (await a.api(admin,'review.info',{target:company.login})).result.checks[2].note===mark.note &&
     (await a.api(admin,'review.info',{target:second.login})).result.rows===undefined,'annotation partagée avec le bon espace uniquement');
  ok((await a.api(admin,'access.revokeReview',grant)).status===422,'révocation périmée refusée');
- await a.api(admin,'access.revokeReview',{...grant,revision:enrolled.revision});
+ {
+ const setup={name:'Perceuse interne',cat:'Atelier',stock:1,day:70,half:50,week:280,month:840,confirmed:true};
+ const dates={start:'2037-04-18T10:00',end:'2037-04-19T10:00'};
+ const order={...dates,tenant:company.company,sourceHash,version:followed.result.newVersion,handoff:'delivery',destination:'customer',
+    client:{name:'Essai privé',street:'123 Exemple',city:'Ottawa',channel:'email',consent:true},items:[{line:2,qty:1,setup}]};
+ const book=(args={})=>reviewer.api(home,'review.reserve',{...order,...args});
+ ok(!imported.booking && (await book()).status===422 && (await worker.api(home,'review.reserve',order)).status===422,'droit de validation ou de consultation insuffisant pour réserver');
+ const allow={...grant,revision:enrolled.revision};
+ ok((await reviewer.api(home,'access.allowBooking',allow)).status===422 &&
+   (await a.api(admin,'access.allowBooking',{...allow,target:second.login})).status===422,'aucune auto-attribution ni délégation à une autre entreprise');
+ await a.api(admin,'access.allowBooking',allow);
+ const view=(await reviewer.api(home,'review.info')).result;
+ ok(view.booking.delegated && !view.customers && !view.jobs && !view.payments,'autorisation explicite sans dossiers, paiements ni clients');
+ ok((await publicClient.api(catA,'review.reserve',order)).status===422 && (await a.api(demo,'review.reserve',order)).status===422 &&
+   (await book({tenant:second.company})).status===422 && (await book({target:second.login})).status===422,'réservation privée isolée de la démo, du public et des autres espaces');
+ ok((await book({cid:1})).status===422 && (await book({items:[{line:2,qty:1,setup:{...setup,confirmed:false}}]})).status===422,
+    'aucun ciblage de client existant ou ajout sans confirmation');
+ const res=await book({state:'sale',lines:[{pid:1,qty:1}],token:'ignore'});
+ ok(res.status===200 && !res.data && Object.keys(res.result).sort().join()==='id,total','la confirmation déléguée contient seulement le numéro et le total');
+ const stored=JSON.parse(readFileSync(sourcePath,'utf8')),entry=stored.jobs[res.result.id],pid=entry.lines[0].pid;
+ ok(entry.state==='booked' && entry.gateway.env==='counter' && entry.delivery.includes('Ottawa') && stored.products[pid].reviewLine===2 &&
+   stored.customers[entry.cid].channel==='none' && Object.keys(stored.messages).length===Object.keys(fixture.messages).length,
+   'réservation chez le propriétaire avec livraison, sans avis, paiement ni sélection de produit externe');
+ const bookedView=(await reviewer.api(home,'review.info')).result;
+ const reuse={version:bookedView.booking.version,items:[{line:2,qty:1}]};
+ ok((await book()).status===422 && (await book(reuse)).status===422 &&
+   (await reviewer.api(home,'review.availability',{...order,...reuse})).result.stock[2]===0,'conflit et rejeu refusés, quantité disponible à zéro');
+ ok(!JSON.stringify((await reviewer.api(home,'read')).data).includes('Perceuse interne') &&
+   JSON.stringify((await publicClient.api(catA,'read')).data.products)===JSON.stringify(pubA.products) &&
+   (await publicClient.api(catA,'inquiry',{pids:[pid],consent:true})).error==='Produit inconnu.',
+   'catalogue inchangé, aucune demande sur article interne, espace partagé intact');
+ const revokeBook={...grant,revision:(await currentReviewer()).revision};
+ await a.api(admin,'access.denyBooking',revokeBook);
+ ok(!(await reviewer.api(home,'review.info')).result.booking && (await book(reuse)).status===422,'retrait immédiat du droit de réserver, validation maintenue');
+ await a.api(admin,'access.allowBooking',{...grant,revision:(await currentReviewer()).revision});
+ await a.api(admin,'access.revokeReview',{...grant,revision:(await currentReviewer()).revision});
+ ok(!(await currentReviewer()).reviewBooking && (await book(reuse)).status===422,'suppression du partage révoque aussi les réservations');
+ }
  const afterRevoke=await reviewer.api(home,'read');
  ok((await reviewer.api(home,'review.info')).status===422 && (await reviewer.api(home,'review.check',{...mark,revision:2})).status===422 &&
     afterRevoke.status===200 && !afterRevoke.data.reviewAccess,'retrait immédiat de la validation sans fermer la session habituelle');

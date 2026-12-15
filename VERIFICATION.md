@@ -1,6 +1,6 @@
 # Vérification de la démo LocationXpress
 
-**14 décembre 2026 · Joomla · Version 1.8.0**
+**15 décembre 2026 · Joomla · Version 1.9.0**
 
 [Gestion](https://locationxpress.ca/gestion/) · [Démo sur invitation](https://locationxpress.ca/gestion/demo/) · [Accès du personnel](https://locationxpress.ca/administrator/index.php?option=com_locationxpress#acces) · [Catalogue public](https://locationxpress.ca/index.php?option=com_locationxpress) · [Paiements](https://locationxpress.ca/administrator/index.php?option=com_locationxpress#paiements)
 
@@ -13,7 +13,7 @@ La démo est installée. Le compte Square du client n’est pas connecté. Les p
 | Accès du personnel | Déployé | Connexion autonome, invitations à usage unique, modification de mot de passe, expiration et désactivation. Gestion des comptes réservée à Joomla. |
 | Gestion Square par entreprise | Déployée | Droit accordé au compte invité avant activation, avec ses propres dossiers et son catalogue. Connexion effective du commerçant à valider avec ses clés. |
 | Démo sur invitation | Déployée | Le menu DEMONSTRATION demande un code temporaire. Chaque session dispose de son propre tableau de bord fictif et de son catalogue de test. |
-| Import de l’inventaire | Déployé | Import CSV et XLSX au comptoir, CSV de test en démo et relevé de comptage Excel en validation privée. Les lignes de comptage restent distinctes du stock actif. |
+| Import de l’inventaire | Déployé | Import CSV et XLSX au comptoir, CSV de test en démo et relevé Excel dans Inventaire complet. La première réservation crée une fiche interne après confirmation du stock et des tarifs. |
 | Commande client | Fonctionnel en démo | Conversion soumission → commande → réservation testée. |
 | Demi-journée, journée, mois de 28 jours | Fonctionnel en démo | Raccourcis 4 h, 1 jour, 7 jours, 28 jours. Deux cycles successifs testés sans double facture. |
 | Confirmation au client | Partiel | Canal courriel testé sur une adresse autorisée. Premier test classé en indésirables, deuxième visible dans la boîte de réception après activation de DKIM et publication de DMARC en observation. Twilio reste à connecter. |
@@ -29,6 +29,13 @@ La démo est installée. Le compte Square du client n’est pas connecté. Les p
 | Retard au pourcentage horaire | Fonctionnel en démo | Calcul au retour, taux appliqué au tarif journalier par heure commencée. Exemple de deux heures facturées pour une heure et une seconde. |
 | Couleurs des clients | Fonctionnel en démo | Vert au compte, jaune sur réception, rouge dépôt requis, noir bloqué, gris autre. Contrôle serveur des comptes bloqués. |
 | Présentation et téléphone | Fonctionnel en démo | Navigation sombre et orange, recherche, actions rapides, photos, répartition, départs sur 30 jours et alertes. Pas de défilement horizontal constaté sur les vues testées. |
+
+## Contrôles de la version 1.9.0
+
+- Réservation au comptoir depuis un relevé partagé, réservation de deux équipements à la demi-journée et refus d’un créneau déjà complet dans le navigateur local. Liste et formulaire sans débordement horizontal à 390 pixels.
+- Tests SQL de la confirmation initiale, des identifiants répétés, des conflits et de la réutilisation des tarifs. Aucun enregistrement partiel après refus. Les articles restent hors catalogue après modification et les demandes publiques sont refusées pour ces articles.
+- Tests du portail avec une délégation explicite à une seule entreprise. La confirmation renvoie uniquement le numéro et le total. Retrait indépendant de la réservation et révocation complète lors du retrait du relevé.
+- En ligne, contrôle du formulaire délégué sans enregistrement et vérification des six produits du catalogue de l’entreprise. Sauvegardes et contrôles de restauration SQL réussis avant et après la mise à jour.
 
 ## Contrôles de la version 1.8.0
 
@@ -79,6 +86,6 @@ La démo est installée. Le compte Square du client n’est pas connecté. Les p
 
 ## Preuves reproductibles
 
-Les commandes `php dev/tests.php`, `php dev/square-tests.php`, `php dev/square-tests.php --company`, `node dev/portal-tests.mjs`, `php dev/channel-tests.php`, `php dev/storage-tests.php` et `php dev/finance-tests.php` exécutent respectivement 59, 53, 54, 95, 37, 54 et 16 contrôles (368 au total) sur des données temporaires. La suite du portail lance un serveur local et teste notamment la connexion, la révocation, la protection des formulaires et les données fictives de la démo. Les appels à Square, au transport de courriel et à Twilio sont simulés dans ces suites. Les essais incluent la signature des notifications, le refus d’un montant différent, une notification en double, les délais de paiement et l’isolement des contrats de démonstration.
+Les commandes `php dev/tests.php`, `php dev/square-tests.php`, `php dev/square-tests.php --company`, `node dev/portal-tests.mjs`, `php dev/channel-tests.php`, `php dev/storage-tests.php` et `php dev/finance-tests.php` exécutent respectivement 59, 53, 54, 106, 37, 65 et 16 contrôles (390 au total) sur des données temporaires. La suite du portail lance un serveur local et teste notamment la connexion, la révocation, la protection des formulaires et les données fictives de la démo. Les appels à Square, au transport de courriel et à Twilio sont simulés dans ces suites. Les essais incluent la signature des notifications, le refus d’un montant différent, une notification en double, les délais de paiement et l’isolement des contrats de démonstration.
 
 La feuille de route de la rencontre évoque aussi des intégrations comptables, GPS, marketing et un portail complet par client. Elles ne figurent pas parmi les fonctions livrées dans cette phase. Le lien individuel est limité au dossier concerné.

@@ -31,7 +31,7 @@ function employeeDialog(login=''){
    p?'Enregistrer les droits':'Créer l’invitation',login),true)
 }
 const teamEndpoint=()=>staff?'team.':'access.';
-const staffAction={renewInvite:'Invitation renouvelée pour 24 h',grantReview:'Accès au relevé privé',revokeReview:'Retrait du relevé privé',invite:'Invitation',rights:'Autorisations',disable:'Désactivation',grantSquare:'Accès Square',revokeSquare:'Retrait Square'};
+const staffAction={allowBooking:'Réservations autorisées',denyBooking:'Droit de réservation retiré',renewInvite:'Invitation renouvelée pour 24 h',grantReview:'Accès au relevé privé',revokeReview:'Retrait du relevé privé',invite:'Invitation',rights:'Autorisations',disable:'Désactivation',grantSquare:'Accès Square',revokeSquare:'Retrait Square'};
 function accessHistory(events){
  if(!events?.length)return '';
  return '<details class="history"><summary>Historique des accès</summary>'+[...events].reverse().map(e=>
@@ -39,7 +39,7 @@ function accessHistory(events){
    (e.reviewTarget?' · '+esc(e.reviewTarget):'')+
    (e.op==='rights'?' · '+esc(e.rights.map(x=>rightsLabels[x]).join(', ')||'Consultation'):'')+'</p>').join('')+'</details>'
 }
-const eventNames={'review.import':'Import de l’inventaire privé','review.check':'Suivi de l’inventaire privé',automatic:'Traitement automatique',create:'Création du dossier',product:'Fiche produit',import:'Import du stock',customer:'Fiche client',
+const eventNames={'review.reserve':'Réservation depuis l’inventaire complet','review.product':'Création d’un équipement hors catalogue','review.import':'Import de l’inventaire complet','review.check':'Suivi de l’inventaire complet',automatic:'Traitement automatique',create:'Création du dossier',product:'Fiche produit',import:'Import du stock',customer:'Fiche client',
  settings:'Tarification et entreprise',invoice:'Facture',payment:'Paiement',refund:'Remboursement',refundStart:'Demande à Square',refundCheck:'Suivi du remboursement',
  branding:'Logo',deposit:'Dépôt de garantie',checkout:'Paiement en ligne',move:'État du contrat',return:'Retour',dispatch:'Livraison',rotate:'Lien renouvelé',
  send:'Avis',confirm:'Réponse client',inquiry:'Demande publique',handle:'Suivi de demande',verify:'Vérification',cancelLink:'Annulation du paiement'};

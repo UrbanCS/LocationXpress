@@ -325,6 +325,26 @@ article .btn{margin-top:auto}
 #reviewResults small,.countProof code{display:block;overflow-wrap:anywhere;margin-top:4px}
 .countProof{margin-top:16px;color:var(--sub);font-size:13px}
 .countProof summary{cursor:pointer}
+.reviewItem{display:grid;grid-template-columns:26px minmax(0,1fr) 128px 130px;gap:12px;align-items:center;padding:12px 4px;border-bottom:1px solid var(--line);font-size:14px;overflow-wrap:anywhere}
+.reviewInfo{text-align:left;padding:4px;overflow-wrap:anywhere}
+.reviewInfo:hover b{color:#b54100;text-decoration:underline}
+.reviewItem:has([aria-pressed=true]){background:#fff6ef}
+.pickItem{width:24px;height:24px;display:grid;place-items:center;border:1px solid #a1abba;border-radius:6px}
+.pickItem[aria-pressed=true]{background:#c04a00;color:white;border-color:#c04a00}
+.reserveItem,.bookingContact{min-width:0;overflow-wrap:anywhere;border-radius:12px;padding:12px 15px;border:1px solid var(--line);margin:14px 0}
+.reserveItem h3{margin:0}
+.reserveItem .check{margin-top:6px}
+.bookingContact legend{font-weight:700}
+.reserveQty,.rateRow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:center}
+.reserveQty{grid-template-columns:minmax(140px,32%) 1fr}
+.reserveQty .free{font-size:14px}
+@media(max-width:650px){
+ .reviewItem{grid-template-columns:26px minmax(0,1fr) auto;gap:7px}
+ .reviewItem>:nth-child(2){grid-column:2/-1}
+ .reviewItem>:nth-child(3){grid-column:2}
+ .rateRow,.reserveQty{grid-template-columns:1fr;gap:0}
+ .reserveItem,.bookingContact{padding:10px}
+}
 @media(max-width:650px){.countStats,.countDetail{grid-template-columns:repeat(2,minmax(0,1fr))}}
 /* Remise et facturation */
 .handoff{border:1px solid var(--line);padding:12px 15px;border-radius:12px;margin:0 0 15px}

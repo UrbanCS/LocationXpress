@@ -13,7 +13,8 @@ function updateHandoff(f){
  const e=f.elements,delivery=e.handoff.value==='delivery',other=e.destination.value==='other';
  const online=f.dataset.task==='inquiry';
  const cid=e.cid?.value.slice(1)||f.dataset.customer;
- const address=online?contactLine(e):customer(cid)?.address;
+ const newContact=f.dataset.task==='reviewReserve' && e.cid.value==='new';
+ const address=online||newContact?contactLine(e):customer(cid)?.address;
  const preview=$('.clientAddress',f);
  $('.deliveryOptions',f).hidden=!delivery;
  e.destination.disabled=!delivery;

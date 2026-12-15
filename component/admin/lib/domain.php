@@ -30,6 +30,9 @@ function local(int $stamp):string {return date('Y-m-d\TH:i',$stamp);}
 function after(int $start,int $days):int {return strtotime("+$days days",$start);}
 function token():string {return bin2hex(random_bytes(24));}
 function nextId(array $list):int {return $list?max(array_keys($list))+1:1;}
+function inCatalog(array $product):bool {
+    return $product['stock']>0 && !isset($product['reviewLine']);
+}
 function product(array $p):array {
     $r=['sku'=>mb_strtoupper(field($p,'sku',40,true)),'name'=>field($p,'name',100,true),
         'cat'=>field($p,'cat',60,true),'details'=>field($p,'details',600),

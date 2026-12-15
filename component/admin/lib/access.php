@@ -134,7 +134,7 @@ function staffAdmin(string $dir,string $action,array $in,bool $authorized,int $n
                 check(empty($person['password']) && !empty($person['invitation']) && $person['until']>$now,
                     'Cette invitation ne peut plus être prolongée. Actualisez la liste des accès.');
                 $person['until']=$now+86400;
-            } elseif (in_array($action,['grantReview','revokeReview'],true)) {
+            } elseif (in_array($action,['grantReview','revokeReview','allowBooking','denyBooking'],true)) {
                 check($scope==='' && !empty($person['password']) && empty($person['employee']) && empty($person['company'])
                     && ($in['revision']??null)===$person['revision'],'Choisissez un compte partagé actif et actualisez ses droits.');
                 $reviewTarget=field($in,'target',40,true);
@@ -143,9 +143,12 @@ function staffAdmin(string $dir,string $action,array $in,bool $authorized,int $n
                 if ($action==='grantReview') {
                     check(empty($person['reviewCompany']) && existsCompany(companyPath($dir,$owner['company'])),'Vérifiez les accès existants et l’entreprise.');
                     $person['reviewCompany']=$owner['company'];
+                    unset($person['reviewBooking']);
                 } else {
                     check(($person['reviewCompany']??'')===$owner['company'],'Cette autorisation a changé.');
-                    unset($person['reviewCompany']);
+                    if ($action==='revokeReview') unset($person['reviewCompany'],$person['reviewBooking']);
+                    elseif ($action==='allowBooking') $person['reviewBooking']=$owner['company'];
+                    else unset($person['reviewBooking']);
                 }
             } elseif ($action==='rights') {
                 check(!empty($person['employee']) && ($in['revision']??null)===$person['revision'],'Actualisez les droits du personnel.');
@@ -159,14 +162,14 @@ function staffAdmin(string $dir,string $action,array $in,bool $authorized,int $n
                 if ($grant) {
                     check(!empty($person['password']) || $person['until']>$now,'Réactivez d’abord cet accès.');
                     $person['company']??=createCompany($dir,$person['name'],$now);
-                    unset($person['reviewCompany']);
+                    unset($person['reviewCompany'],$person['reviewBooking']);
                 }
                 // A withdrawal never puts this user back into the shared workspace.
                 $person['square']=$grant;
                 if ($person['auth']) $person['auth']=token();
             } elseif ($action==='disable') {
                 check($person && ($in['revision']??null)===$person['revision'],'Actualisez la liste des accès.');
-                unset($person['reviewCompany']);
+                unset($person['reviewCompany'],$person['reviewBooking']);
                 $person['auth']=$person['password']=$person['invitation']=null;
                 $person['until']=0;
                 $person['square']=false;
@@ -180,7 +183,7 @@ function staffAdmin(string $dir,string $action,array $in,bool $authorized,int $n
         $out['people']=[];
         foreach ($db['people'] as $p) {
             if ($scope!=='' && (empty($p['employee']) || $p['company']!==$scope)) continue;
-            $out['people'][]=array_intersect_key($p,array_flip(['name','login','revision','until','company','square','employee','rights','reviewCompany']))+
+            $out['people'][]=array_intersect_key($p,array_flip(['name','login','revision','until','company','square','employee','rights','reviewCompany','reviewBooking']))+
                 ['active'=>!empty($p['password'])];
         }
         return $out;
@@ -196,6 +199,7 @@ function staffSession(string $dir,array $session,int $now):array {
             'rights'=>!empty($p['employee'])?($p['rights']??[]):(!empty($p['square'])?RIGHTS:STAFF_RIGHTS),
             // Re-evaluated on every request, independently of the account's normal workspace.
             'reviewCompany'=>empty($p['company']) && empty($p['employee'])?($p['reviewCompany']??''):'',
+            'reviewBooking'=>$p['reviewBooking']??'',
             'square'=>!empty($p['company']) && !empty($p['square'])];
     });
 }
@@ -239,7 +243,7 @@ function staffAuthenticate(string $dir,string $action,array $in,int $now,string 
             password_verify($candidate,$p['password']??$dummy) && !empty($p['password']),'Identifiant ou mot de passe incorrect.');
     }
     if ($action!=='login') {
-        if ($action==='activate') unset($p['reviewCompany']);
+        if ($action==='activate') unset($p['reviewCompany'],$p['reviewBooking']);
         $p['password']=password_hash($password,PASSWORD_BCRYPT,['cost'=>12]);
         $p['auth']=token();
         $p['invitation']=null;
