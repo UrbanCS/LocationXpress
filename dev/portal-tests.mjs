@@ -291,6 +291,61 @@ try{
  ok((await reviewer.api(home,'review.info')).status===422 && (await reviewer.api(home,'review.check',{...mark,revision:2})).status===422 &&
     afterRevoke.status===200 && !afterRevoke.data.reviewAccess,'retrait immédiat de la validation sans fermer la session habituelle');
  ok((await other.form(home,'logout')).status===303,'déconnexion du compte entreprise');
+ {
+  const get=async()=>(await a.api(admin,'read')).data;
+  const update=async(op,o)=>a.api(admin,op,{version:(await get()).version,...o});
+  const driver=visitor(),invite=(await a.api(admin,'access.invite',{login:'routier',driver:true,employee:true,name:'Livreur',rights:['refunds']})).result;
+  await start(driver,{login:invite.login,code:invite.code});
+  const morning=(await driver.api(home,'read')).data;
+  ok(morning.driver && morning.visits.length===0 && !morning.jobs && !morning.products && !morning.customers,'aucun dossier ni liste globale pour un livreur');
+  const base=await get(),j=Object.values(base.jobs).find(j=>j.state==='booked'&&j.delivery);
+  const assignment={id:j.id,out:invite.login,outAt:morning.date+'T08:00',back:'',backAt:morning.date+'T18:00'};
+  ok((await update('route.assign',{...assignment,out:'inconnu'})).status===422,'livreur hors du registre refusé');
+  ok((await update('route.assign',assignment)).status===200,'attribution de la livraison avec horaire indépendant');
+  const visits=(await driver.api(home,'read')).data.visits;
+  ok(visits.length===1 && visits[0].id===j.id && !visits[0].bills && !visits[0].token && !visits[0].payments,'seule la livraison attribuée est visible');
+  ok((await driver.api(home,'route.assign',assignment)).status===422 && (await driver.api(home,'availability',datesForTest())).status===422 &&
+     (await driver.api(home,'access.list')).status===422 && (await driver.api(home,'customer',{})).status===422,'accès du livreur limité côté serveur');
+  function datesForTest(){return {start:assignment.outAt,end:assignment.backAt}}
+  const image='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+  const payload={id:j.id,leg:'out',image};
+  ok((await driver.api(home,'proof.add',{...payload,leg:'back'})).status===422 &&
+     (await driver.api(home,'proof.add',{...payload,image:'incorrect'})).status===422,'étape non attribuée et image invalide refusées');
+  const added=await driver.api(home,'proof.add',payload);
+  ok(added.data?.visits[0].photos.length===1 && (await driver.api(home,'proof.view',{...payload,index:0})).result.image.startsWith('/9j/'),'preuve du livreur réencodée en JPEG et relue');
+  ok((await update('proof.add',{...payload,leg:'back'})).status===200 && (await update('proof.add',{...payload,id:1115})).status===200,'photos retour et comptoir conservées');
+  const publicLink=(await a.api(front,'read',{id:j.id,token:j.token})).data.job;
+  ok(!publicLink.proofs && !publicLink.route && (await a.api(front,'proof.view',{...payload,index:0})).status===422,'aucune photo ni affectation sur le lien client');
+  await update('route.assign',{...assignment,out:''});
+  ok((await driver.api(home,'proof.view',{...payload,index:0})).status===422,'retrait d’attribution immédiatement effectif');
+  const members=[j.cid];
+  ok((await update('crm.group',{name:'Groupe test',members,mailing:true})).data.groups[1].members[0]===j.cid &&
+     (await update('crm.group',{name:'Groupe test',members:[-1]})).status===422,'groupe d’envoi limité aux clients de cet espace');
+  const cust=visitor(),signup={name:'Entreprise',kind:'business',phone:'6135550101',email:'test@example.invalid',consent:true};
+  await cust.req(front);
+  ok((await cust.api(front,'account.register',signup)).result.registered && !(await cust.api(front,'account.statement')).result.signedIn,'inscription sans accès implicite');
+  const id=Object.values((await get()).registrations)[0].id;
+  const data={id,cid:j.cid,verified:true};
+  ok((await cust.api(front,'account.approve',data)).status===422 && (await update('account.approve',{...data,verified:false})).status===422,'validation par le personnel obligatoire');
+  const code=(await update('account.approve',data)).result.code;
+  const login={...pass,email:signup.email,code};
+  ok((await cust.api(front,'account.activate',login)).status===200 && (await cust.api(front,'account.activate',login)).status===422,'activation par code à usage unique');
+  const bill=await update('invoice',{id:j.id});
+  ok(!bill.data.accounts && !bill.data.registrations[id].password && !bill.data.registrations[id].session,'secrets de connexion absents des données de gestion');
+  const statement=async()=>(await cust.api(front,'account.statement')).result;
+  const current=await statement(),due=current.entries.find(e=>e.id===j.id);
+  ok(due.due===j.total && due.bills[0].party.name===base.customers[j.cid].name && current.entries.every(e=>base.jobs[e.id].cid===j.cid&&!e.token&&!e.proofs),'factures et état de compte limités à la fiche approuvée');
+  const payment={version:current.version,id:j.id,amount:due.due,mode:'simulation',simulate:true};
+  ok((await cust.api(front,'account.pay',{...payment,id:1001})).status===422 && (await cust.api(front,'account.pay',{...payment,amount:1})).status===422,'facture étrangère et montant incorrect refusés');
+  ok((await cust.api(front,'account.pay',payment)).result.status==='paid' && (await cust.api(front,'account.pay',payment)).status===422 &&
+     (await statement()).entries.find(e=>e.id===j.id).due===0,'paiement simulé, solde à jour et double débit empêché');
+  await cust.req(catA);
+  ok(!(await cust.api(catA,'account.statement')).result.signedIn,'session client isolée par entreprise');
+  await cust.api(front,'account.logout');
+  ok(!(await statement()).signedIn && (await cust.api(front,'account.login',login)).status===200,'déconnexion et reconnexion du client');
+  await update('account.disable',{id});
+  ok(!(await statement()).signedIn,'désactivation immédiate du compte client');
+ }
 }finally{
  if(php.exitCode===null && php.pid){php.kill();await once(php,'exit')}
  rmSync(folder,{recursive:true,force:true});

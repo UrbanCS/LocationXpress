@@ -17,6 +17,12 @@ function snapshot(string $base):array {
         $s=loadState($base,$tenant,$dir.'/data.json');
         check(isset($s['config'],$s['products'],$s['jobs'],$s['customers'],$s['version']),'Espace incomplet, sauvegarde interrompue.');
         $states[$tenant]=$s;
+        foreach ($s['jobs'] as $job) foreach ($job['proofs']??[] as $items) foreach ($items as $proof) {
+            $file=proofFilename($proof['hash']);
+            $source=$dir.'/'.$file;
+            check(is_file($source) && !is_link($source) && hash_file('sha256',$source)===$proof['hash'],'Photo absente ou endommagée.');
+            $files[$tenant][$file]=base64_encode(file_get_contents($source));
+        }
         foreach (['Square','Channels','Places','DemoPlaces'] as $vault) (new Vault($dir,$vault))->read();
         foreach (['square.key','square.bin','channels.key','channels.bin','places.key','places.bin','demoplaces.key','demoplaces.bin','settings.php','demo-letterhead.json'] as $name)
             if (is_file($dir.'/'.$name)) $files[$tenant][$name]=base64_encode(file_get_contents($dir.'/'.$name));
@@ -118,6 +124,11 @@ function recoverCopy(string $base,string $name,string $dest):void {
         if ($dir!==$dest && !mkdir($dir,0700,true)) throw new \RuntimeException('Restauration interrompue.');
         persist($dir,$dir.'/data.json',$s);
         foreach ($copy['files'][$tenant]??[] as $file=>$bytes) {
+            if (preg_match('/^proof-([a-f0-9]{64})\.jpg$/D',$file,$match)) {
+                $raw=base64_decode($bytes,true);
+                check($raw && hash('sha256',$raw)===$match[1],'Photo de contrat invalide.');
+                privateWrite($dir.'/'.$file,$raw);continue;
+            }
             check(in_array($file,['square.key','square.bin','channels.key','channels.bin','places.key','places.bin','demoplaces.key','demoplaces.bin','settings.php','demo-letterhead.json'],true),'Fichier inattendu.');
             privateWrite($dir.'/'.$file,base64_decode($bytes,true));
         }

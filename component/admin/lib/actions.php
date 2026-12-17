@@ -4,11 +4,13 @@ require_once __DIR__.'/domain.php';
 require_once __DIR__.'/providers.php';
 require_once __DIR__.'/finance.php';
 require_once __DIR__.'/brand.php';
+require_once __DIR__.'/catalog.php';
 const PAYMENT_LABELS=['counter'=>'Paiement au comptoir','simulation'=>'Simulation','sandbox'=>'Square Sandbox','production'=>'Square · paiements réels','paused'=>'Paiements suspendus'];
 
 function updateProduct(array &$s,array $p,int $id):int {
     if (!$id) $id=nextId($s['products']);
     else check(isset($s['products'][$id]),'Produit introuvable.');
+    $p+=array_intersect_key($s['products'][$id]??[],array_flip(['source','photo','term','offer','accessories','hidden']));
     // Only a reservation from the original sheet can create this association.
     // Editing a rental item can never turn it into a public product.
     if (isset($s['products'][$id]['reviewLine'])) {
@@ -75,17 +77,21 @@ function action(array &$s,string $a,array $in,bool $admin,array $settings):array
     }
     if ($admin) {
         switch($a) {
+            case 'crm.group':case 'crm.members':case 'account.approve':case 'account.disable':
+                return manageContacts($s,$a,$in,$settings);
             case 'branding':
                 applyBrand($s,$in);return [];
             case 'product':
-                return ['id'=>updateProduct($s,product($in),$id)];
+                return ['id'=>saveProduct($s,$in,$id)];
             case 'import':
                 require_once __DIR__.'/import.php';
                 return importStock($s,$in);
             case 'customer':
                 check(!$id || isset($s['customers'][$id]),'Fiche introuvable.');
                 $id=$id?:nextId($s['customers']);
-                $s['customers'][$id]=customer($in)+compact('id');
+                $c=customer($in)+compact('id');
+                $c['mailOptIn']=!empty($in['mailOptIn']) && $c['email']!=='';
+                $s['customers'][$id]=$c;
                 return compact('id');
             case 'settings':
                 $s['config']=['percent'=>number($in['percent'],100),'tax'=>number($in['tax'],100),
@@ -197,7 +203,9 @@ function action(array &$s,string $a,array $in,bool $admin,array $settings):array
             settle($s,$j,$p,$method,'R-'.bin2hex(random_bytes(4)));
             break;
         case 'dispatch':
+            $oldDelivery=$j['delivery'];
             $j=array_replace($j,handoff($in,$s['customers'][$j['cid']],true));
+            if ($oldDelivery!==$j['delivery']) unset($j['route']);
             break;
         case 'rotate':
             $j['token']=token(); break;
@@ -216,11 +224,19 @@ function present(array $s,bool $admin,array $in,array $settings):array {
     foreach ($s['products'] as $pid=>$p) {
         $p['free']=available($s,$pid,$s['now'],$s['now']+1);
         if ($admin) $s['products'][$pid]=$p;
-        elseif (inCatalog($p)) $out['products'][$pid]=array_intersect_key($p,array_flip(['name','id','cat','details','pic','free','sku']));
+        elseif (inCatalog($p)) {
+            $out['products'][$pid]=array_intersect_key($p,array_flip(['name','id','cat','details','pic','free','sku','photo','term','offer','source','day']));
+            $out['products'][$pid]['accessories']=array_values(array_filter($p['accessories']??[],fn($k)=>isset($s['products'][$k]) && inCatalog($s['products'][$k])));
+        }
     }
     if ($admin) {
         $rights=$settings['rights']??RIGHTS;
         $out['rights']=$rights;
+        $out['drivers']=$settings['drivers']??[];
+        if (!array_diff(['billing','customers','links'],$rights)) {
+            foreach ($s['accounts']??[] as $id=>$a) $out['registrations'][$id]=array_intersect_key($a,
+                array_flip(['id','name','email','kind','phone','state','at','cid','until']));
+        }
         $out['payments']=$gateway?->info();
         if (!in_array('audit',$rights,true)) unset($s['events']);
         elseif (isset($s['events'])) $s['events']=array_slice($s['events'],-500);
@@ -240,7 +256,7 @@ function present(array $s,bool $admin,array $in,array $settings):array {
         }
         unset($item);
         $out['deliveryModes']=['email'=>deliveryMode($settings,'email'),'sms'=>deliveryMode($settings,'sms')];
-        unset($s['limits'],$s['stockReview']);
+        unset($s['limits'],$s['stockReview'],$s['accounts'],$s['accountLimits'],$s['demoProofs']);
         return $out+$s+['types'=>TYPES,'labels'=>LABEL,'mail'=>!empty($settings['test_email']),'sms'=>!empty($settings['test_sms'])];
     }
     if (!empty($in['token'])) {
@@ -263,7 +279,7 @@ function present(array $s,bool $admin,array $in,array $settings):array {
             unset($bill['party']);
         }
         unset($bill);
-        unset($j['note'],$j['driver'],$j['delivery'],$j['destination'],$j['token'],$j['cid'],$j['gateway']);
+        unset($j['note'],$j['driver'],$j['delivery'],$j['destination'],$j['token'],$j['cid'],$j['gateway'],$j['proofs'],$j['route']);
         $j['pending']=$j['pending']?['url'=>$j['pending']['url']]:null;
         $out['job']=$j; $out['labels']=LABEL;
     }

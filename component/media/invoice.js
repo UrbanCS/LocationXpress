@@ -16,17 +16,17 @@ function invoiceModel(j,b,party,c,simulated){
   contractTotal:j.total,balance:j.total-j.payments.reduce((sum,p)=>sum+p.amount,0)}
 }
 let currentInvoice=null;
-async function openInvoice(j,number){
+async function openInvoice(j,number,account=false){
  const b=j.bills.find(x=>x.number===number);
  if(!b)throw Error('Facture introuvable.');
- const party=admin?(b.party||{name:client(j).name,address:client(j).address,handoff:j.handoff||(j.delivery?'delivery':'pickup'),delivery:j.delivery}):
+ const party=account?b.party:admin?(b.party||{name:client(j).name,address:client(j).address,handoff:j.handoff||(j.delivery?'delivery':'pickup'),delivery:j.delivery}):
   (await call('read',{invoice:number})).data.invoiceParty;
  if(!party)throw Error('Actualisez le dossier pour ouvrir la facture.');
  const c=data.invoiceProfile||data.config;
- const m=invoiceModel(j,b,party,c,['simulation','sandbox'].includes(j.gateway?.env||data.mode));
+ const m=invoiceModel(j,b,party,c,['simulation','sandbox'].includes(j.gateway?.env||j.mode||data.mode));
  currentInvoice=m;
  const info=(label,name,addr)=>'<div><small>'+esc(label)+'</small><strong>'+esc(name)+'</strong><span>'+esc(addr)+'</span></div>';
- show('Facture '+m.number,'<div class="actions">'+primary('Télécharger le PDF','invoicePDF','','download')+btn('Imprimer','print','','printer')+'</div>'+
+ show('Facture '+m.number,'<div class="actions">'+(account?btn('État de compte','myAccount'):'')+primary('Télécharger le PDF','invoicePDF','','download')+btn('Imprimer','print','','printer')+'</div>'+
   '<div class="invoiceSheet"><div class="invoiceHeader"><div>'+brandLogo(c)+'<b>'+esc(c.company)+'</b><small>'+esc(c.address)+'</small><small>'+esc([c.phone,c.email].filter(Boolean).join(' · '))+'</small></div>'+
   '<div><h2>Facture '+esc(m.number)+'</h2><small>'+esc(m.issued)+'</small>Contrat '+esc(m.contract)+(m.simulated?'<small>Simulation</small>':'')+'</div></div>'+
   '<div class="invoiceParties">'+info('Facturé à',m.name,m.address)+info('Remise',m.mode,m.location)+'</div>'+

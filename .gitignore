@@ -23,6 +23,9 @@ cron.ok
 lx-data/
 lx-restore-*/
 *.lxb
+proof-*.jpg
+catalog.json
+scan.json
 recovery.key
 recovery.status
 mysql.enabled

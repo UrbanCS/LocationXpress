@@ -2,7 +2,7 @@
 namespace LX;
 require_once __DIR__.'/access.php';
 require_once __DIR__.'/places.php';
-const LX_VERSION='1.9.0';
+const LX_VERSION='2.0.0';
 
 function inviteCookie(string $value,bool $local=false):void {
     setcookie($local?'LXActivation':'__Host-LXActivation',$value,['path'=>'/','httponly'=>true,'samesite'=>'Lax',
@@ -15,7 +15,7 @@ function privateHeaders():void {
     header('Referrer-Policy: no-referrer');
     header('X-Content-Type-Options: nosniff');
     header('X-Robots-Tag: noindex, nofollow');
-    header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; frame-ancestors 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'");
+    header("Content-Security-Policy: default-src 'self'; img-src 'self' data: https://pub-cdd804bab42743428e9e8d044bc0f665.r2.dev; frame-ancestors 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'");
 }
 
 function serve(string $dir,string $root,bool $admin,string $csrf,string $user,bool $manager=false,string $site='',string $area='joomla',string $company='',array $member=[]):void {
@@ -40,6 +40,7 @@ function serve(string $dir,string $root,bool $admin,string $csrf,string $user,bo
     if ($admin) {
         $ctx['rights']=$squareManager?RIGHTS:($member['rights']??STAFF_RIGHTS);
         $ctx['companyStaff']=$area==='staff' && $company!=='';
+        $ctx['driver']=!empty($member['driver']);
         $ctx['actor']=$area==='staff'?$member['login']:'Joomla · '.$user;
     }
     $route=$area==='demo'?'':($_GET['lx']??'');
@@ -70,13 +71,22 @@ function serve(string $dir,string $root,bool $admin,string $csrf,string $user,bo
             if (!hash_equals($csrf,$_SERVER['HTTP_X_LX_TOKEN']??'')) {
                 http_response_code(401);echo json_encode(['error'=>'Session expirée. Actualisez la page.']);return;
             }
-            $max=$area==='demo'?160000:7500000;
+            $max=$area==='demo'?1100000:7500000;
             check(($_SERVER['CONTENT_LENGTH']??0)<$max,'Fichier trop volumineux.');
             $raw=file_get_contents('php://input',false,null,0,$max);
             check(strlen($raw)<$max,'Fichier trop volumineux.');
             $in=json_decode($raw,true,20,JSON_THROW_ON_ERROR);
             check(is_array($in),'Requête invalide.');
             $a=field($in,'action',30,true);
+            if (!$admin && str_starts_with($a,'account.')) {
+                check($area!=='demo','Les comptes clients sont disponibles sur le catalogue de l’entreprise.');
+                $cookieName=accountCookie(tenantKey($storage));
+                $ctx['clientSession']=$_COOKIE[$cookieName]??null;
+            }
+            if (!empty($ctx['driver']) && $a!=='password') authorizeAction($a,$ctx);
+            if ($admin && empty($ctx['driver']) && $area!=='demo' && in_array('rentals',$ctx['rights'],true)) {
+                $ctx['drivers']=driverDirectory($dir,$company);
+            }
             check($a!=='tick' && !str_starts_with($a,'_'),'Action privée.');
             if (str_starts_with($a,'places.')) {
                 $payload=['result'=>placesAction($storage,$area==='demo',$joomlaManager,substr($a,7),$in,$csrf)];
@@ -107,7 +117,7 @@ function serve(string $dir,string $root,bool $admin,string $csrf,string $user,bo
                 $reviewPath=companyPath($dir,$reviewCompany);
                 check(existsCompany($reviewPath),'Entreprise non disponible.');
                 $payload=run($reviewPath,$a,$in,true,null,$ctx);
-            } elseif (str_starts_with($a,'channels.') || str_starts_with($a,'review.')) {
+            } elseif (str_starts_with($a,'channels.') || str_starts_with($a,'review.') || str_starts_with($a,'catalog.')) {
                 check($squareManager || (str_starts_with($a,'review.') && canReview($a,$ctx)),'Accès réservé au responsable.');
                 $target=field($in,'target',40);
                 if ($target!=='') {
@@ -138,6 +148,12 @@ function serve(string $dir,string $root,bool $admin,string $csrf,string $user,bo
             } else {
                 $payload=run($storage,$a,$in,$admin,null,$ctx);
             }
+            if (isset($cookieName) && isset($payload['result']['session'])) {
+                $value=$payload['result']['session'];
+                setcookie($cookieName,$value,['path'=>'/','secure'=>PHP_SAPI!=='cli-server','httponly'=>true,
+                    'samesite'=>'Lax','expires'=>$value===''?1:time()+3600]);
+                unset($payload['result']['session']);
+            }
             if ($reviewCompany!=='' && isset($payload['data'])) $payload['data']['reviewAccess']=true;
             echo json_encode($payload,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
         } catch (\DomainException $e) {
@@ -160,6 +176,9 @@ function serve(string $dir,string $root,bool $admin,string $csrf,string $user,bo
 <link rel="stylesheet" href="<?=$assets?>style.css?v=<?=$version?>">
 <script defer src="<?=$assets?>operations.js?v=<?=$version?>"></script>
 <script defer src="<?=$assets?>review.js?v=<?=$version?>"></script>
+<script defer src="<?=$assets?>catalog.js?v=<?=$version?>"></script>
+<script defer src="<?=$assets?>routes.js?v=<?=$version?>"></script>
+<script defer src="<?=$assets?>accounts.js?v=<?=$version?>"></script>
 <script defer src="<?=$assets?>fulfillment.js?v=<?=$version?>"></script>
 <script defer src="<?=$assets?>addresses.js?v=<?=$version?>"></script>
 <script defer src="<?=$assets?>invoice.js?v=<?=$version?>"></script>

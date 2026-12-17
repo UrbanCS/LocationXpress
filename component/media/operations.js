@@ -26,9 +26,11 @@ function employeeDialog(login=''){
  const details=p?'<p>'+esc(p.name)+' · '+esc(login)+'</p>':(staff?'<p>'+esc(data.config.company)+'</p>':select('Entreprise','attach',companies,''))+
     fields(input('Nom','name','','text','required maxlength="60"')+input('Identifiant','login','','text','required minlength="3" maxlength="40" autocomplete="off"'));
  show(p?'Droits de l’employé':'Inviter un employé',form('employee',details+
-   '<h3>Autorisations</h3><p class="hint">Chaque employé peut consulter les dossiers, les coordonnées et les soldes de cette entreprise. Choisissez les actions permises. Seul le responsable gère les accès et les fournisseurs.</p>'+
-   '<div class="fields">'+checks+'</div><p class="hint">'+(p?'Les sessions de cet employé seront fermées.':'Un code individuel valable 24 h sera affiché une seule fois. Aucun message automatique.')+'</p>',
-   p?'Enregistrer les droits':'Créer l’invitation',login),true)
+   select('Profil','driverRole',{employee:'Employé',driver:'Livreur · tournée du jour uniquement'},p?.driver?'driver':'employee')+
+   '<p class="hint">Un livreur voit uniquement ses arrêts du jour, leurs coordonnées et les photos des étapes qui lui sont attribuées.</p>'+
+   '<div class="employeePermissions"><h3>Autorisations</h3><p class="hint">Chaque employé peut consulter les dossiers, les coordonnées et les soldes de cette entreprise. Choisissez les actions permises. Seul le responsable gère les accès et les fournisseurs.</p>'+
+   '<div class="fields">'+checks+'</div></div><p class="hint">'+(p?'Les sessions de cet employé seront fermées.':'Un code individuel valable 24 h sera affiché une seule fois. Aucun message automatique.')+'</p>',
+   p?'Enregistrer les droits':'Créer l’invitation',login),true);driverToggle($('form',modal))
 }
 const teamEndpoint=()=>staff?'team.':'access.';
 const staffAction={allowBooking:'Réservations autorisées',denyBooking:'Droit de réservation retiré',renewInvite:'Invitation renouvelée pour 24 h',grantReview:'Accès au relevé privé',revokeReview:'Retrait du relevé privé',invite:'Invitation',rights:'Autorisations',disable:'Désactivation',grantSquare:'Accès Square',revokeSquare:'Retrait Square'};
@@ -39,7 +41,7 @@ function accessHistory(events){
    (e.reviewTarget?' · '+esc(e.reviewTarget):'')+
    (e.op==='rights'?' · '+esc(e.rights.map(x=>rightsLabels[x]).join(', ')||'Consultation'):'')+'</p>').join('')+'</details>'
 }
-const eventNames={'review.reserve':'Réservation depuis l’inventaire complet','review.product':'Création d’un équipement hors catalogue','review.import':'Import de l’inventaire complet','review.check':'Suivi de l’inventaire complet',automatic:'Traitement automatique',create:'Création du dossier',product:'Fiche produit',import:'Import du stock',customer:'Fiche client',
+const eventNames={'route.assign':'Attribution de tournée','proof.add':'Photo du contrat','catalog.publish':'Publication du catalogue','crm.group':'Groupe de clients','crm.members':'Membres du groupe','account.approve':'Validation d’un compte','account.disable':'Retrait d’un compte','review.reserve':'Réservation depuis l’inventaire complet','review.product':'Création d’un équipement hors catalogue','review.import':'Import de l’inventaire complet','review.check':'Suivi de l’inventaire complet',automatic:'Traitement automatique',create:'Création du dossier',product:'Fiche produit',import:'Import du stock',customer:'Fiche client',
  settings:'Tarification et entreprise',invoice:'Facture',payment:'Paiement',refund:'Remboursement',refundStart:'Demande à Square',refundCheck:'Suivi du remboursement',
  branding:'Logo',deposit:'Dépôt de garantie',checkout:'Paiement en ligne',move:'État du contrat',return:'Retour',dispatch:'Livraison',rotate:'Lien renouvelé',
  send:'Avis',confirm:'Réponse client',inquiry:'Demande publique',handle:'Suivi de demande',verify:'Vérification',cancelLink:'Annulation du paiement'};

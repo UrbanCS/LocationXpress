@@ -31,11 +31,11 @@ function after(int $start,int $days):int {return strtotime("+$days days",$start)
 function token():string {return bin2hex(random_bytes(24));}
 function nextId(array $list):int {return $list?max(array_keys($list))+1:1;}
 function inCatalog(array $product):bool {
-    return $product['stock']>0 && !isset($product['reviewLine']);
+    return empty($product['hidden']) && !isset($product['reviewLine']) && ($product['stock']>0 || !empty($product['source']));
 }
 function product(array $p):array {
     $r=['sku'=>mb_strtoupper(field($p,'sku',40,true)),'name'=>field($p,'name',100,true),
-        'cat'=>field($p,'cat',60,true),'details'=>field($p,'details',600),
+        'cat'=>field($p,'cat',60,true),'details'=>field($p,'details',30000),
         'stock'=>countUnits($p['stock']??0),'service'=>countUnits($p['service']??0),
         'saleStock'=>countUnits($p['saleStock']??0),'pic'=>(int)number($p['pic']??6,6),
         'serviceNote'=>field($p,'serviceNote',240)];
@@ -72,6 +72,8 @@ function customer(array $p, bool $public=false):array {
     if ($r['consent'] && in_array($r['channel'],['sms','both'])) {
         check((bool)preg_match('/^\+?1?\d{10}$/D',preg_replace('/[\s().-]/','',$r['phone'])),'Pour les SMS, inscrivez un numéro nord-américain complet.');
     }
+    $r['kind']=field($p,'kind',12)?:'other';
+    check(in_array($r['kind'],['business','person','other'],true),'Type de compte inconnu.');
     return $r;
 }
 // Evaluate the peak simultaneous demand, not the sum of unrelated bookings.
@@ -184,6 +186,7 @@ function addJob(array &$s,array $in,bool $sample=false,array $binding=['env'=>'s
         $pid=(int)($item['pid']??0);
         check(isset($s['products'][$pid]) && !isset($lines[$pid]),'Produit absent ou en double. Ajustez la quantité.');
         $p=$s['products'][$pid]; $qty=countUnits($item['qty']??0,1);
+        if (!$sale && ($p['term']??'')==='ten') check($end>=after($start,10),'Minimum de 10 jours pour '.$p['name'].'.');
         check($sale?$qty<=$p['saleStock']:$p['stock']>0,'Stock insuffisant pour '.$p['name']);
         if ($sale) $s['products'][$pid]['saleStock']-=$qty;
         $lines[$pid]=compact('pid','qty')+array_intersect_key($p,array_flip(['sku','name','cat','pic','half','day','week','month','price']));

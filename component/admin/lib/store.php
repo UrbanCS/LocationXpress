@@ -6,6 +6,8 @@ require_once __DIR__.'/square.php';
 require_once __DIR__.'/channels.php';
 require_once __DIR__.'/backup.php';
 require_once __DIR__.'/permissions.php';
+require_once __DIR__.'/routes.php';
+require_once __DIR__.'/accounts.php';
 
 // Only a Joomla administrator provisions a company. Public addresses may only
 // reference existing catalogues, never choose the scope of an authenticated user.
@@ -58,6 +60,37 @@ function run(string $dir,string $a,array $in,bool $admin,?int $time=null,array $
     try {
         $path=$dir.'/data.json'; $now=$time??time();
         if ($admin && isset($ctx['rights'])) authorizeAction($a,$ctx);
+        if (!empty($ctx['driver']) || in_array($a,['proof.add','proof.view','route.assign'],true)) {
+            check($admin,'Droits du personnel requis.');
+            authorizeAction($a,$ctx);
+            if (!empty($ctx['driver']) || $a==='proof.view') {
+                $before=loadState($base,$tenant,$path);
+                check($before,'Entreprise inconnue.');
+                $s=$before;$s['now']=$now;$result=[];
+                if ($a==='proof.view') return ['result'=>routeOperation($s,$a,$in,$ctx,$dir)];
+                if ($a==='proof.add') {
+                    $result=routeOperation($s,$a,$in,$ctx,$dir);
+                    auditChange($s,$a,$ctx['actor'],$result['id']);
+                    $s['version']++;
+                    saveState($base,$tenant,$path,$s,$before);
+                }
+                return ['result'=>$result,'data'=>routeDay($s,$ctx['actor'],date('Y-m-d',$now))];
+            }
+        }
+        if (in_array($a,['catalog.preview','catalog.publish'],true)) {
+            check($admin && !empty($ctx['joomlaManager']),'Administration requise.');
+            $before=loadState($base,$tenant,$path);
+            check($before!==null,'Espace introuvable.');
+            $s=$before;
+            $result=syncCatalog($s,$in,$a==='catalog.publish');
+            if ($a==='catalog.publish' && $s!==$before) {
+                $s['now']=$now;
+                auditChange($s,$a,$ctx['actor']);
+                $s['version']++;
+                saveState($base,$tenant,$path,$s,$before);
+            }
+            return ['result'=>$result];
+        }
         if (str_starts_with($a,'review.')) {
             check($admin && canReview($a,$ctx) && $tenant!=='main' && ($ctx['company']??'')===$tenant,'Espace privé requis.');
             require_once __DIR__.'/review.php';
@@ -82,6 +115,7 @@ function run(string $dir,string $a,array $in,bool $admin,?int $time=null,array $
             return ['result'=>reviewView($result,$state,$ctx)];
         }
         $settings['rights']=$ctx['rights']??RIGHTS;
+        $settings['drivers']=$ctx['drivers']??[];
         $square=new SquareGateway($dir,$ctx,$now);
         if ($a==='_oauth') return $square->callback($in);
         $vault=new Vault($dir,'Channels');
@@ -116,6 +150,23 @@ function run(string $dir,string $a,array $in,bool $admin,?int $time=null,array $
         $s=$stored??seed($now);
         $s['now']=$now;
         $before=$s;
+        $publicAccount=!$admin && str_starts_with($a,'account.');
+        if ($publicAccount) {
+            check(in_array($a,['account.register','account.activate','account.login','account.logout','account.statement','account.pay','account.verify'],true),'Action inconnue.');
+            try {
+                $result=accountAction($s,substr($a,8),$in,$settings,$tenant,$ctx['clientSession']??null);
+            } catch (\DomainException $e) {
+                if (($before['accountLimits']??[])!==($s['accountLimits']??[])) {
+                    $before['accountLimits']=$s['accountLimits'];
+                    saveState($base,$tenant,$path,$before,$stored);
+                }
+                throw $e;
+            }
+            if (!in_array($a,['account.pay','account.verify'],true)) {
+                if ($s!==$before) saveState($base,$tenant,$path,$s,$stored);
+                return ['result'=>$result+['version'=>$s['version']]];
+            }
+        }
         if ($a==='tick') $square->cron($s);
         $delegated=$a==='review.reserve' && !empty($ctx['reviewCompany']);
         if ($delegated) {
@@ -134,7 +185,12 @@ function run(string $dir,string $a,array $in,bool $admin,?int $time=null,array $
         }
         $readonly=in_array($a,['read','availability','tick','_hook','verify'],true);
         if (!$readonly && $admin) check((int)($in['version']??0)===$s['version'],'Données modifiées ailleurs. Actualisez avant de réessayer.');
-        if ($a==='review.reserve') {
+        if ($publicAccount) {
+            // Account payments follow the same durable receipt queue as private links.
+            $in=['id'=>$in['id']];
+        } elseif (in_array($a,['proof.add','route.assign'],true)) {
+            $result=routeOperation($s,$a,$in,$ctx,$dir);
+        } elseif ($a==='review.reserve') {
             $result=reviewReserve($s,$in,$ctx,$settings);
         } elseif ($a==='_hook') {
             $square->webhook($s,$in);
@@ -184,6 +240,7 @@ function run(string $dir,string $a,array $in,bool $admin,?int $time=null,array $
                 saveState($base,$tenant,$path,$s,$queued);
             }
         }
+        if ($publicAccount) return ['result'=>$result];
         if (in_array($a,['tick','availability','_hook'],true)) return $result;
         return ['result'=>$result,'data'=>present($s,$admin,$in,$settings)];
     } finally {

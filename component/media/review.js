@@ -169,7 +169,7 @@ function bookReview(n){
  const clients=b.delegated?'':select('Client','cid',{'':'Choisir un client',...(allowed('customers')?{new:'Nouvelle fiche client'}:{}),
    ...Object.fromEntries(customers.map(c=>['c'+c.id,c.name+' · '+data.types[c.type]]))},'','required');
  const contact=b.delegated||allowed('customers')?'<fieldset class="bookingContact"><legend>Nouvelle fiche client</legend>'+
-  contactFields({},false)+'<p class="hint">Fiche créée avec la réservation. Les avis automatiques sont désactivés pour cette nouvelle fiche.</p></fieldset>':'';
+  kindField('',false)+contactFields({},false)+'<p class="hint">Fiche créée avec la réservation. Les avis automatiques sont désactivés pour cette nouvelle fiche.</p></fieldset>':'';
  const mode=b.delegated?'<p class="flowHint">Réservation au comptoir · '+esc(r.company)+'. Vous recevrez le numéro et le total, sans accès aux dossiers de cette entreprise.</p><input type="hidden" name="cid" value="new">':
   '<p>'+tag(data.square,data.mode==='production'?'red':'blue')+'</p>'+
   (data.mode==='production'?'<label class="check"><input type="checkbox" name="realOrder" required> Ce dossier pourra recevoir de vrais paiements Square et envoyer les avis autorisés.</label>':'')+
@@ -252,7 +252,7 @@ async function submitReview(f){
  const b=review.booking,e=f.elements,fields=Object.fromEntries(new FormData(f));
  const order={...reviewOrder(f),handoff:fields.handoff,destination:fields.destination,delivery:fields.delivery,driver:fields.driver,note:fields.note};
  if(e.cid.value==='new'){
-  order.client=Object.fromEntries(['name','email','phone','street','city','province','postal'].map(k=>[k,fields[k]]))
+  order.client=Object.fromEntries(['kind','name','email','phone','street','city','province','postal'].map(k=>[k,fields[k]]))
  }else order.cid=Number(e.cid.value.slice(1));
  if(!b.delegated){
   await save('review.reserve',{...order,counter:fields.counter,realOrder:fields.realOrder,paymentMode:data.mode},r=>showJob(r.id),'Réservation enregistrée');

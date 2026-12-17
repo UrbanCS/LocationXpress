@@ -4,6 +4,8 @@ namespace LX;
 const STAFF_RIGHTS=['customers','rentals','inventory','billing','links','settings'];
 const RIGHTS=[...STAFF_RIGHTS,'refunds','audit'];
 const ACTION_RIGHTS=[
+    'route.assign'=>'rentals','proof.add'=>'rentals','proof.view'=>'rentals',
+    'crm.group'=>'customers','crm.members'=>'customers','account.approve'=>'customers','account.disable'=>'customers',
     'customer'=>'customers','handle'=>'customers',
     'product'=>'inventory','import'=>'inventory',
     'create'=>'rentals','move'=>'rentals','dispatch'=>'rentals','return'=>'rentals',
@@ -24,6 +26,10 @@ function canReview(string $op,array $ctx):bool {
         && !empty($ctx['reviewCompany']) && $ctx['reviewCompany']===($ctx['company']??''));
 }
 function authorizeAction(string $op,array $ctx):void {
+    if (!empty($ctx['driver'])) {
+        check(in_array($op,['read','proof.add','proof.view'],true),'Accès limité à la tournée du jour.');return;
+    }
+    if (!empty($ctx['joomlaManager']) && in_array($op,['catalog.preview','catalog.publish'],true)) return;
     if (in_array($op,['read','availability'],true)) return;
     if (str_starts_with($op,'review.')) {
         check(canReview($op,$ctx),'Accès au relevé privé refusé.');return;

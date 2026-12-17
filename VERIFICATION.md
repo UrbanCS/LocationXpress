@@ -1,16 +1,25 @@
 # Vérification de la démo LocationXpress
 
-**15 décembre 2026 · Joomla · Version 1.9.0**
+**17 décembre 2026 · Joomla · Version 2.0.0**
 
 [Gestion](https://locationxpress.ca/gestion/) · [Démo sur invitation](https://locationxpress.ca/gestion/demo/) · [Accès du personnel](https://locationxpress.ca/administrator/index.php?option=com_locationxpress#acces) · [Catalogue public](https://locationxpress.ca/index.php?option=com_locationxpress) · [Paiements](https://locationxpress.ca/administrator/index.php?option=com_locationxpress#paiements)
 
 La démo est installée. Le compte Square du client n’est pas connecté. Les paiements et les SMS restent simulés. Les courriels et rappels sont activés pour les dossiers réels autorisés dans l’espace client. La démo sans compte reste entièrement simulée. Deux courriels de test ont été reçus dans Outlook. Aucun locataire contacté, aucun SMS envoyé et aucun débit effectué.
 
+## Contrôles de la version 2.0.0
+
+- Installation avec Joomla sur le site de démonstration. Les 45 fichiers installés correspondent à l’archive. Sauvegarde chiffrée et contrôle de restauration SQL avant et après publication. Les deux espaces conservent les 243 contrats et le relevé privé de 1 180 lignes.
+- Le [site source](https://www.jconnellyrental.com/en/rental/) et son plan du site donnent les mêmes 194 URL. Contrôle des titres, des tarifs, des durées, des descriptions et des liens photo après relecture des deux espaces. Chaque catalogue affiche 176 offres de 24 h, 4 à la semaine et 14 à la journée avec 10 jours minimum. Chaque gestion conserve aussi les 6 exemples à l’interne.
+- Vérification sur le site des fiches, du formulaire d’inscription, des outils de description, des filtres de tournée et des commandes CRM. Aucune inscription réelle, invitation ou opération financière créée pendant ces essais.
+- Tests locaux avec des identités fictives. Le livreur voit sa tournée du jour, enregistre et relit une photo. Le serveur refuse une autre étape et retire l’accès après réaffectation. Le test de restauration compare la photo privée octet par octet. Un accessoire interne reste exclu des fiches publiques.
+- Inscription, validation manuelle, activation unique et révocation vérifiées. Le paiement simulé de 237,30 $ solde la facture concernée dans le navigateur et laisse l’autre solde inchangé. Le serveur refuse un montant différent, une autre fiche ou un second règlement. Les paiements réels et le suivi GPS en direct restent à valider avec les fournisseurs.
+- La suite de 420 contrôles décrite ci-dessous et les 13 contrôles d’adresses ont réussi. Les tests PDF ont produit deux documents d’une page et un de sept pages.
+
 ## Résultat par exigence
 
 | Exigence | État | Vérification et limite |
 | --- | --- | --- |
-| Accès du personnel | Déployé | Connexion autonome, invitations à usage unique, modification de mot de passe, expiration et désactivation. Gestion des comptes réservée à Joomla. |
+| Accès du personnel | Déployé | Connexion autonome, invitations à usage unique, modification de mot de passe, expiration et désactivation. Les responsables peuvent gérer les employés et les livreurs de leur espace. |
 | Gestion Square par entreprise | Déployée | Droit accordé au compte invité avant activation, avec ses propres dossiers et son catalogue. Connexion effective du commerçant à valider avec ses clés. |
 | Démo sur invitation | Déployée | Le menu DEMONSTRATION demande un code temporaire. Chaque session dispose de son propre tableau de bord fictif et de son catalogue de test. |
 | Import de l’inventaire | Déployé | Import CSV et XLSX au comptoir, CSV de test en démo et relevé Excel dans Inventaire complet. La première réservation crée une fiche interne après confirmation du stock et des tarifs. |
@@ -86,6 +95,6 @@ La démo est installée. Le compte Square du client n’est pas connecté. Les p
 
 ## Preuves reproductibles
 
-Les commandes `php dev/tests.php`, `php dev/square-tests.php`, `php dev/square-tests.php --company`, `node dev/portal-tests.mjs`, `php dev/channel-tests.php`, `php dev/storage-tests.php` et `php dev/finance-tests.php` exécutent respectivement 59, 53, 54, 106, 37, 65 et 16 contrôles (390 au total) sur des données temporaires. La suite du portail lance un serveur local et teste notamment la connexion, la révocation, la protection des formulaires et les données fictives de la démo. Les appels à Square, au transport de courriel et à Twilio sont simulés dans ces suites. Les essais incluent la signature des notifications, le refus d’un montant différent, une notification en double, les délais de paiement et l’isolement des contrats de démonstration.
+Les commandes `php dev/tests.php`, `php dev/square-tests.php`, `php dev/square-tests.php --company`, `node dev/portal-tests.mjs`, `php dev/channel-tests.php`, `php dev/storage-tests.php` et `php dev/finance-tests.php` exécutent respectivement 59, 53, 54, 127, 37, 74 et 16 contrôles (420 au total) sur des données temporaires. La suite du portail lance un serveur local et teste notamment la connexion, la révocation, la protection des formulaires et les données fictives de la démo. Les appels à Square, au transport de courriel et à Twilio sont simulés dans ces suites. Les essais incluent la signature des notifications, le refus d’un montant différent, une notification en double, les délais de paiement et l’isolement des contrats de démonstration.
 
-La feuille de route de la rencontre évoque aussi des intégrations comptables, GPS, marketing et un portail complet par client. Elles ne figurent pas parmi les fonctions livrées dans cette phase. Le lien individuel est limité au dossier concerné.
+Le portail client affiche les factures de la fiche validée. Un lien individuel reste limité à son dossier. Les groupes CRM préparent les destinataires consentants. Les campagnes automatiques, la synchronisation comptable, la télémétrie Geotab et les paiements Clover sont hors de cette livraison.

@@ -119,7 +119,7 @@ function staffAdmin(string $dir,string $action,array $in,bool $authorized,int $n
                         $team=$target['company'];
                     }
                     $person=['login'=>$login,'name'=>field($in,'name',60,true),'password'=>null,'auth'=>null,'square'=>false,
-                        'employee'=>true,'company'=>$team,'rights'=>selectedRights($in),'revision'=>null];
+                        'employee'=>true,'driver'=>!empty($in['driver']),'company'=>$team,'rights'=>!empty($in['driver'])?[]:selectedRights($in),'revision'=>null];
                 }
                 check(!$person || ($in['revision']??null)===$person['revision'],'Cet identifiant existe déjà. Actualisez la liste.');
                 check($person || count($db['people'])<100,'Limite de comptes atteinte.');
@@ -152,7 +152,8 @@ function staffAdmin(string $dir,string $action,array $in,bool $authorized,int $n
                 }
             } elseif ($action==='rights') {
                 check(!empty($person['employee']) && ($in['revision']??null)===$person['revision'],'Actualisez les droits du personnel.');
-                $person['rights']=selectedRights($in);
+                $person['driver']=!empty($in['driver']);
+                $person['rights']=$person['driver']?[]:selectedRights($in);
                 if ($person['auth']) $person['auth']=token();
             } elseif (in_array($action,['grantSquare','revokeSquare'],true)) {
                 check(empty($person['employee']),'Un employé ne peut pas devenir titulaire du compte Square.');
@@ -183,7 +184,7 @@ function staffAdmin(string $dir,string $action,array $in,bool $authorized,int $n
         $out['people']=[];
         foreach ($db['people'] as $p) {
             if ($scope!=='' && (empty($p['employee']) || $p['company']!==$scope)) continue;
-            $out['people'][]=array_intersect_key($p,array_flip(['name','login','revision','until','company','square','employee','rights','reviewCompany','reviewBooking']))+
+            $out['people'][]=array_intersect_key($p,array_flip(['name','login','revision','until','company','square','employee','driver','rights','reviewCompany','reviewBooking']))+
                 ['active'=>!empty($p['password'])];
         }
         return $out;
@@ -196,6 +197,7 @@ function staffSession(string $dir,array $session,int $now):array {
         $p=$db['people'][$session['login']]??null;
         if (!$p || !$p['auth'] || !hash_equals($p['auth'],$session['auth'])) return [];
         return ['login'=>$p['login'],'name'=>$p['name'],'company'=>$p['company']??'',
+            'driver'=>!empty($p['employee']) && !empty($p['driver']),
             'rights'=>!empty($p['employee'])?($p['rights']??[]):(!empty($p['square'])?RIGHTS:STAFF_RIGHTS),
             // Re-evaluated on every request, independently of the account's normal workspace.
             'reviewCompany'=>empty($p['company']) && empty($p['employee'])?($p['reviewCompany']??''):'',

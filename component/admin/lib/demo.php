@@ -15,13 +15,17 @@ function runDemo(array &$session,string $a,array $in,bool $admin,int $now):array
     $readonly=in_array($a,['read','availability','verify'],true);
     if ($admin && !$readonly) check((int)($in['version']??0)===$s['version'],'Données modifiées. Actualisez la page.');
     tick($s);
-    $result=action($s,$a,$in,$admin,[]);
+    $drivers=['alex'=>'Alex','sam'=>'Sam'];
+    if ($admin && in_array($a,['route.assign','proof.view','proof.add'],true)) {
+        $result=routeOperation($s,$a,$in,['actor'=>'Démo','drivers'=>$drivers],'');
+        if ($a==='proof.view')return ['result'=>$result];
+    } else $result=action($s,$a,$in,$admin,[]);
     if ($a==='availability') return $result;
     if (!$readonly) {tick($s); $s['version']++;}
     foreach ($s['messages'] as &$message) if ($message['status']==='En attente') $message['status']='Simulé';
     unset($message);
     check(count($s['products'])<=250 && strlen(serialize($s))<1000000,'Espace de démonstration plein. Réinitialisez la démo depuis Mon espace.');
-    $response=['result'=>$result,'data'=>present($s,$admin,$in,[])];
+    $response=['result'=>$result,'data'=>present($s,$admin,$in,['drivers'=>$drivers])];
     $session['demo']=$s;
     return $response;
 }

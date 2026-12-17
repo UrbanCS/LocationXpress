@@ -15,10 +15,10 @@ const date=(t,clock=false)=>new Date(t*1000).toLocaleDateString('fr-CA',{timeZon
 const local=t=>day(t)+'T'+time(t);
 const btn=(label,op,arg='',ic='',cl='')=>`<button type="button" class="btn ${cl}" data-op="${op}" data-arg="${esc(arg)}">${ic?icon(ic,18):''}${esc(label)}</button>`;
 const ib=(label,op,ic,arg='')=>`<button type="button" title="${esc(label)}" aria-label="${esc(label)}" class="ib" data-op="${op}" data-arg="${esc(arg)}">${icon(ic,22)}</button>`;
-const pic=p=>p.pic<6?`<span role="img" aria-label="${esc(p.name)}" class="pic art${p.pic}"></span>`:`<span class="pic generic">${icon('package',34)}</span>`;
+const pic=p=>p.photo?'<img class="pic livePic" referrerpolicy="no-referrer" loading="lazy" src="'+esc(p.photo)+'" alt="'+esc(p.name)+'">':p.pic<6?`<span role="img" aria-label="${esc(p.name)}" class="pic art${p.pic}"></span>`:`<span class="pic generic">${icon('package',34)}</span>`;
 const tag=(label,cl='')=>`<span class="tag ${cl}">${esc(label)}</span>`;
 const sum=(list,key)=>list.reduce((n,x)=>n+x[key],0),totalPaid=j=>sum(j.payments,'amount'),balance=j=>j.total-totalPaid(j);
-const nav={dashboard:['Tableau de bord','house'],rentals:['Locations','calendar-days'],clients:['Clients','users'],inventory:['Inventaire / Outils','hammer'],bookings:['Réservations','calendar-check'],orders:['Commandes et devis','clipboard-list'],service:['Entretien et service','wrench'],billing:['Facturation','file-text'],leads:['Demandes','inbox'],messages:['Communications','messages-square'],reports:['Rapports','chart-no-axes-column'],settings:['Paramètres','settings']};
+const nav={dashboard:['Tableau de bord','house'],rentals:['Locations','calendar-days'],clients:['Clients','users'],inventory:['Inventaire / Outils','hammer'],bookings:['Réservations','calendar-check'],routes:['Tournées','truck'],orders:['Commandes et devis','clipboard-list'],service:['Entretien et service','wrench'],billing:['Facturation','file-text'],leads:['Demandes','inbox'],messages:['Communications','messages-square'],reports:['Rapports','chart-no-axes-column'],settings:['Paramètres','settings']};
 const logo=`<div class="logo">${icon('calendar-check',47)}<div>LOCATION<br><strong>XPRESS</strong></div></div>`;
 const colors=['#2382e5','#ff8a0d','#24c78e','#8764d5','#f84e4e','#acb4bd','#12a5b0'];
 let data,page='dashboard',products,jobs,customers,active,booked,requests,messages,query='',filter='',selection=new Set(),category='',busy=false,timer,returnView=null;
@@ -65,6 +65,7 @@ function show(title,body,wide=false){
 function screen(k,f=''){page=k;filter=f;query='';category='';document.body.classList.remove('menu');render();window.scrollTo(0,0)}
 function render(){
  if(!admin){renderPublic();return}
+ if(data.driver){driverScreen();return}
  const newRequests=requests.filter(r=>!r.handled).length;
  app.innerHTML=`<div class="shade" data-op="menu"></div><aside>${logo}<nav>${Object.entries(nav).map(([k,[label,ic]])=>`<button data-op="page" data-arg="${k}" class="${k===page?'here':''}">${icon(ic)}${label}${k==='leads'&&newRequests?'<b>'+newRequests+'</b>':''}</button>`).join('')}</nav>
  <div class="foot"><a href="${publicURL}" target="_blank" rel="noopener">${icon('external-link',17)} Catalogue public</a><small>${esc(data.square)}</small></div></aside>
@@ -135,7 +136,7 @@ const primary=(l,o,a='',i='plus')=>btn(l,o,a,i,'primary');
 const table=(rows,titles)=>cells(rows,titles,'simple');
 const matches=(...items)=>fold(items.join(' ')).includes(fold(query));
 function inventory(list){
- return table(list.map(p=>row('product',p.id,[`<span class="tool">${pic(p)}<span>${esc(p.name)}<small>${esc(p.sku)}</small>${p.reviewLine?tag('Hors catalogue','blue'):''}</span></span>`,esc(p.cat),tag(p.free+' / '+p.stock,p.free?'green':'red'),p.service+' en entretien',money(p.day)+' / j'])),['Équipement','Catégorie','Disponible','Service','Tarif'])
+ return table(list.map(p=>row('product',p.id,[`<span class="tool">${pic(p)}<span>${esc(p.name)}<small>${esc(p.sku)}</small>${p.reviewLine||p.hidden?tag('Hors catalogue','blue'):''}</span></span>`,esc(p.cat),tag(p.free+' / '+p.stock,p.free?'green':'red'),p.service+' en entretien',rentalOffer(p)])),['Équipement','Catégorie','Disponible','Service','Tarif'])
 }
 function people(list){
  return table(list.map(c=>row('client',c.id,[clientName(c),esc(c.email),esc(c.phone),tag(data.types[c.type],c.type),jobs.filter(j=>j.cid===c.id).length+' dossiers'])),['Client','Courriel','Téléphone','Paiement','Historique'])
@@ -290,6 +291,7 @@ function squareDialog(op,k){
 }
 
 function draw(){
+ if(data.driver){driverScreen();return}
  let html='';const box=$('#content');
  if(query){
    html=toolbar('Résultats',btn('Effacer','clear','','x'))+
@@ -298,6 +300,7 @@ function draw(){
    section('Dossiers','calendar-days',listing(jobs.filter(j=>matches('L-'+j.id,client(j).name,...j.lines.map(l=>l.name+' '+l.sku),...j.bills.map(b=>b.number)))));
  }else switch(page){
  case 'dashboard':html=dashboard();break;
+ case 'routes':html=routeBoard();break;
  case 'rentals':case 'bookings':case 'orders':{
    let list=page==='rentals'?active:page==='bookings'?booked:jobs.filter(j=>['quote','order','sale'].includes(j.state));
    if(filter==='late')list=list.filter(late);
@@ -310,10 +313,10 @@ function draw(){
     section(list.length+' dossier'+(list.length>1?'s':''),'calendar-days',listing(list));
    if(page==='bookings')html+=section('Livraisons et ramassages','truck',listing([...booked,...active].filter(j=>j.delivery||j.response==='Ramassage demandé')));
    break}
- case 'clients':html=toolbar('Clients',primary('Ajouter un client','customer'))+section('Fiches clients','users',people(customers));break;
+ case 'clients':html=toolbar('Clients',groupBar()+primary('Ajouter un client','customer'))+section('Fiches clients','users',people(customers));break;
  case 'inventory':case 'service':{
    let list=products.filter(p=>(!category||p.cat===category)&&(page!=='service'||p.service));
-   html=toolbar(nav[page][0],(staff&&(data.reviewAccess||company&&(data.payments||allowed('rentals')))?btn('Inventaire complet','review','','package'):'')+btn('Importer','import','','upload')+btn('Exporter','export','stock','download')+primary('Ajouter un outil','product'))+
+   html=toolbar(nav[page][0],(staff&&(data.reviewAccess||company&&(data.payments||allowed('rentals')))?btn('Inventaire complet','review','','package'):'')+(area==='joomla'&&data.payments?btn('Catalogue J. Connelly','catalogFile','','package'):'')+btn('Importer','import','','upload')+btn('Exporter','export','stock','download')+primary('Ajouter un outil','product'))+
     section(category||list.length+' produits','package',inventory(list),category?btn('Tout voir','page','inventory','x'):'');
    if(page==='service')html+=section('Travaux prévus','wrench',list.map(p=>'<p><strong>'+esc(p.name)+'</strong> · '+esc(p.serviceNote||'À préciser')+'</p>').join('')+btn('Gérer le parc','page','inventory','arrow-right'));
    break}
@@ -346,9 +349,9 @@ const billed=j=>sum(j.bills,'amount');
 const summary=rows=>'<dl>'+rows.map(([l,v])=>'<div><dt>'+esc(l)+'</dt><dd>'+esc(v)+'</dd></div>').join('')+'</dl>';
 function customerForm(id='',resume=false){
  const c=id?customer(id):{};
- show(id?'Modifier le client':'Nouveau client',form(resume?'newCustomer':'customer',contactFields(c,false)+
+ show(id?'Modifier le client':'Nouveau client',form(resume?'newCustomer':'customer',kindField(c.kind||(id?'other':''))+contactFields(c,false)+
  fields(select('Type de client','type',data.types,c.type||'cash')+select('Avis de location','channel',{email:'Courriel',sms:'SMS',both:'Courriel et SMS',none:'Aucun'},c.channel))+
- '<label class="check"><input type="checkbox" name="consent" '+(c.consent?'checked':'')+'> Coordonnées vérifiées et accord du client pour les avis de transaction et les rappels</label>'+input('Note interne','note',c.note),'Enregistrer',id))
+ '<label class="check"><input type="checkbox" name="consent" '+(c.consent?'checked':'')+'> Coordonnées vérifiées et accord du client pour les avis de transaction et les rappels</label>'+ '<label class="check"><input type="checkbox" name="mailOptIn" '+(c.mailOptIn?'checked':'')+'> Autorisation distincte pour les envois de groupe par courriel</label>'+input('Note interne','note',c.note),'Enregistrer',id))
  bindAddressSearch($('form',modal))
 }
 function productForm(id=''){
@@ -361,20 +364,21 @@ function productForm(id=''){
  amount('Unités de location','stock',p.stock,1)+amount('En entretien','service',p.service||0,1)+
  dollars('Demi-journée ($)','half')+dollars('Journée ($)','day')+dollars('Semaine ($)','week')+dollars('28 jours ($)','month')+
  (p.reviewLine?'':dollars('Prix de vente ($)','price')+amount('Stock de vente','saleStock',p.saleStock||0,1)))+
- input(p.reviewLine?'Description interne':'Description publique','details',p.details)+input('Travaux à prévoir','serviceNote',p.serviceNote),'Enregistrer',id))
+ descriptionEditor(p)+input('Travaux à prévoir','serviceNote',p.serviceNote),'Enregistrer',id),true)
 }
 function showClient(id){
  const c=customer(id);
  show(c.name,`<div class="actions">${tag(data.types[c.type],c.type)}${btn('Modifier','customer',id,'pencil')}${primary('Nouvelle réservation','new','booked:'+id)}</div>`+
- summary([['Courriel',c.email],['Téléphone',c.phone],['Adresse',c.address],['Note',c.note],['Solde facturé',money(jobs.filter(j=>j.cid==id).reduce((n,j)=>n+Math.max(0,billed(j)-totalPaid(j)),0))]])+
+ summary([['Type de compte',partyKinds[c.kind||'other']],['Courriel',c.email],['Téléphone',c.phone],['Adresse',c.address],['Note',c.note],['Solde facturé',money(jobs.filter(j=>j.cid==id).reduce((n,j)=>n+Math.max(0,billed(j)-totalPaid(j)),0))]])+
  '<h3>Historique</h3>'+listing(jobs.filter(j=>j.cid==id))+'<h3>État de compte</h3>'+bills(invoices().filter(b=>b.j.cid==id))+btn('Imprimer','print','','printer'),true)
 }
 function lead(id){
- const r=data.requests[id],c=customer(r.cid);
- show('Demande nº '+id,summary([['Client',c.name],['Coordonnées',c.email+' '+c.phone],['Adresse du client',r.address||c.address||'À confirmer'],
+ const r=data.requests[id],c=customer(r.cid),missing=r.pids.map(pid=>data.products[pid]).filter(p=>!p.stock);
+ show('Demande nº '+id,summary([['Client',c.name],['Type de compte',partyKinds[c.kind||'other']],['Coordonnées',c.email+' '+c.phone],['Adresse du client',r.address||c.address||'À confirmer'],
  ['Remise',r.handoff?handoffText(r):'À confirmer'],['Début souhaité',r.start?local(r.start).replace('T',' '):'À confirmer'],['Durée',r.duration||'À confirmer'],
  ['Retour prévu',r.end?local(r.end).replace('T',' '):'À confirmer'],['Avis à l’équipe',r.notice||'Aucun envoi'],['Produits',r.pids.map(pid=>data.products[pid].name).join(', ')],['Demande',r.body],['Avis de disponibilité',r.ready?'Préparé':r.watch?'Demandé':'Non']])+
- '<div class="actions">'+primary('Préparer une soumission','new','quote:'+c.id+':'+id)+btn('Voir la fiche','client',c.id)+(!r.handled?btn('Marquer comme traitée','handle',id):'')+'</div>')
+ (missing.length?'<p class="hint">Confirmez les unités et les quatre tarifs de chaque article avant de préparer la soumission.</p>'+missing.map(p=>btn(p.name,'product',p.id)).join(''):'')+
+ '<div class="actions">'+(missing.length?'':primary('Préparer une soumission','new','quote:'+c.id+':'+id))+btn('Voir la fiche','client',c.id)+(!r.handled?btn('Marquer comme traitée','handle',id):'')+'</div>')
 }
 function lineHTML(sale,pid='',qty=1){
  const options=Object.fromEntries([['','Sélectionner un outil'],...products.filter(p=>sale?p.saleStock:p.stock).map(p=>['p'+p.id,p.name+(p.reviewLine?' · '+p.sku+' · Hors catalogue':'')+' · '+money(sale?p.price:p.day)+(sale?'':' / j')])]);
@@ -398,7 +402,7 @@ function newJob(state,cid='',rid='',draft=null){
  ${sale?'<p class="hint">La vente retire les articles du stock de vente. '+(data.mode==='production'?'Le client pourra payer avec son lien privé.':'Ce lien est réservé aux essais. Pour encaisser, activez Square en production avant de créer la vente.')+'</p>':fields(input('Début','start',start,'datetime-local','required')+input('Retour prévu','end',end,'datetime-local','required'))+
  '<div class="actions presets">'+[[4,'½ journée'],[24,'1 jour'],[168,'7 jours'],[672,'28 jours']].map(([n,t])=>btn(t,'length',n)).join('')+'</div>'}
  <div id="lines">${lines.map(l=>lineHTML(sale,l.pid,l.qty)).join('')}</div>
- ${btn('Ajouter un équipement','addLine','','plus','text')}<div id="estimate"></div>
+ ${btn('Ajouter un équipement','addLine','','plus','text')}<div id="orderExtras"></div><div id="estimate"></div>
  ${handoffFields(draft||r)}
  ${input('Note interne','note',draft?.note||r?.body,'text','maxlength=500')}`,state==='active'?'Démarrer la location':'Enregistrer'),true);
  const f=$('form',modal);f.dataset.state=state;f.dataset.rid=rid;updateHandoff(f);estimate()
@@ -412,7 +416,7 @@ function rentalPrice(p,days,half){
  return Math.floor(days/28)*p.month+Math.min(p.month,Math.floor(days%28/7)*p.week+Math.min(p.week,days%7*p.day+half*p.half))
 }
 async function estimate(){
- const n=++counter, o=readOrder(),sale=o.state==='sale';
+ const n=++counter, o=readOrder(),sale=o.state==='sale';orderExtras($('form[data-task="create"]',modal));
  const span=(Date.parse(o.end+'Z')-Date.parse(o.start+'Z'))/3600000;
  const days=Math.floor(span/24)+(span%24>4?1:0), half=span%24>0&&span%24<=4?1:0;
  let net=0;
@@ -459,7 +463,7 @@ function showJob(id){
  if(['quote','order','booked','sale'].includes(st)&&!paidAny(j))actions+=btn('Annuler le dossier','cancel',id,'x','danger');
  if(enabled)actions+=btn('Renouveler le lien','rotate',id,'rotate-ccw');
  if(j.pending)actions=btn('Vérifier le paiement','verifyAdmin',id,'refresh-cw')+btn('Annuler le lien en attente','cancelPay',id,'x')+btn('Vue client','portal',id,'eye');
- show(data.labels[st]+' · L-'+id,`<p>${tag(modes[j.gateway?.env||'simulation'],j.gateway?.env==='production'?'red':'blue')}</p><div class="actions">${actions}</div><p class="hint">${esc([data.types[client(j).type],j.note,handoffText(j),j.driver,j.response,j.pending?'Paiement à vérifier dans la vue client':''].filter(Boolean).join(' · '))}</p>`+documentBody(j))
+ show(data.labels[st]+' · L-'+id,`<p>${tag(modes[j.gateway?.env||'simulation'],j.gateway?.env==='production'?'red':'blue')}</p><div class="actions">${actions}</div><p class="hint">${esc([data.types[client(j).type],j.note,handoffText(j),j.driver,j.response,j.pending?'Paiement à vérifier dans la vue client':''].filter(Boolean).join(' · '))}</p>`+proofButtons(j)+documentBody(j))
 }
 function paidAny(j){return billed(j)||totalPaid(j)||heldAmount(j)}
 function confirmBox(title,body,op,id,label='Confirmer'){
@@ -467,7 +471,7 @@ function confirmBox(title,body,op,id,label='Confirmer'){
 }
 function renderPublic(){
  const j=data.job;
- app.innerHTML=`<div class="public"><div class="publichead"><div><a href="${demo?endpoint.split('?')[0]:root}" aria-label="Retour au site">${logo}</a><span>${esc(data.config.company)} · ${data.mode==='counter'?'Location au comptoir':data.mode==='production'?'Location et vente':'Démonstration'}</span>${j?btn('Imprimer','print','','printer'):btn('Ma demande ('+selection.size+')','inquiry','','clipboard-list','primary')}</div></div><main id="catalog"></main></div>`;
+ app.innerHTML=`<div class="public"><div class="publichead"><div><a href="${demo?endpoint.split('?')[0]:root}" aria-label="Retour au site">${logo}</a><span>${esc(data.config.company)} · ${data.mode==='counter'?'Location au comptoir':data.mode==='production'?'Location et vente':'Démonstration'}</span>${!demo&&!j?btn('Mon compte','myAccount','','user'):''}${j?btn('Imprimer','print','','printer'):btn('Ma demande ('+selection.size+')','inquiry','','clipboard-list','primary')}</div></div><main id="catalog"></main></div>`;
  const box=$('#catalog');
  if(j){
    const buttons=j.pending?`<a class="btn primary" href="${esc(j.pending.url)}">Reprendre le paiement</a>${btn('Vérifier le paiement Square','verify',j.id,'refresh-cw')}`:values(data.options).map(o=>btn(({day:'Prolonger de 1 jour',half:'Prolonger de 4 h',balance:'Payer le solde'})[o.kind]+' · '+money(o.amount),'checkout',o.kind,'wallet',o.kind==='balance'?'primary':'')).join('');
@@ -477,23 +481,20 @@ function renderPublic(){
    return
  }
  box.innerHTML=`<div class="intro"><div><h1>Équipement de location</h1><p>Choisissez vos outils et envoyez votre demande d’information.</p></div><label class="search">${icon('search')}<input id="catalogSearch" aria-label="Rechercher" placeholder="Rechercher un outil" value="${esc(query)}"></label></div>
- <div class="actions cats">${['',...new Set(products.map(p=>p.cat))].map(k=>btn(k||'Tout','cat',k,'',category===k?'dark':'')).join('')}</div><div class="cataloggrid"></div><p class="hint">${data.mode==='production'?'':'Démonstration · Inventaire fictif. Utilisez uniquement des coordonnées de test. '}Aucune réservation en ligne.</p>`;cards()
+ <div class="actions cats">${['',...new Set(products.map(p=>p.cat))].map(k=>btn(k||'Tout','cat',k,'',category===k?'dark':'')).join('')}</div><div class="cataloggrid"></div><p class="hint">${data.mode==='production'?'':'Les tarifs sont indicatifs. '}Aucune réservation en ligne.</p>`;cards()
 }
-function cards(){
- $('.cataloggrid').innerHTML=products.filter(p=>(!category||category===p.cat)&&matches(p.cat,p.sku,p.name,p.details)).map(p=>`<article class="card">${pic(p)}<div>${tag(p.free?'Disponible':'Sur demande',p.free?'green':'yellow')}<small>${esc(p.cat)} · ${esc(p.sku)}</small><h2>${esc(p.name)}</h2><p>${esc(p.details)}</p></div>
- ${selection.has(p.id)?btn('Sélectionné · Retirer','pick',p.id,'check','chosen'):btn('Ajouter à ma demande','pick',p.id,'plus')}</article>`).join('')||empty('Aucun équipement trouvé.')
-}
+function cards(){catalogCards()}
 function inquiry(){
  if(!selection.size){toast('Sélectionnez au moins un équipement.');return}
  show('Demande d’information',form('inquiry','<p>'+[...selection].map(id=>esc(data.products[id].name)).join(' · ')+'</p><p class="hint">'+(demo?'Démo · Utilisez des coordonnées fictives. ':'')+'Aucune réservation ne sera créée.</p>'+
-  contactFields({},true)+scheduleInquiry()+
+  kindField('',false)+contactFields({},true)+scheduleInquiry()+
  '<label>Votre demande<textarea name="body" required maxlength="600"></textarea></label><label class="check"><input type="checkbox" name="watch"> M’aviser de la disponibilité</label><label class="check"><input type="checkbox" required name="consent"> J’accepte la création de ma fiche pour le suivi de cette demande.</label><input hidden name="website" autocomplete="off">','Envoyer la demande'),true);
  bindAddressSearch($('form',modal));updateHandoff($('form',modal))
 }
 function csv(type){
  const columns=['Code','Nom','Catégorie','Quantité','Demi-journée','Jour','Semaine','28 jours','Prix vente','Stock vente','Détails'];
  let rows=type==='finance'?financeExport():type==='bills'?[['Facture','Contrat','Client','Date','Montant CAD'],...invoices().map(b=>[b.number,b.j.id,client(b.j).name,day(b.at),b.amount/100])]:
- [columns,...(type==='stock'?products.filter(p=>!p.reviewLine).map(p=>[p.sku,p.name,p.cat,p.stock,p.half/100,p.day/100,p.week/100,p.month/100,p.price/100,p.saleStock,p.details]):[['OUT-01','Outil exemple','Outillage',3,45,60,240,720,0,0,'']])];
+ [columns,...(type==='stock'?products.filter(p=>!p.reviewLine&&!p.source).map(p=>[p.sku,p.name,p.cat,p.stock,p.half/100,p.day/100,p.week/100,p.month/100,p.price/100,p.saleStock,p.details]):[['OUT-01','Outil exemple','Outillage',3,45,60,240,720,0,0,'']])];
  const text=rows.map(r=>r.map(x=>'"'+String(x).replace(/^(\s*[=+@-])/,"'$1").replaceAll('"','""')+'"').join(';')).join('\r\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+text],{type:'text/csv;charset=utf-8'}));a.download='LocationXpress-'+type+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)
 }
@@ -547,7 +548,7 @@ async function accounts(result){
  let list=peopleAccess.map(p=>{
    const waiting=p.until*1000>Date.now();
    const owner=peopleAccess.find(x=>x.company===p.company&&!x.employee);
-   const scope=p.employee?'<small>'+esc(p.company?owner?.name||data.config.company:'Site principal')+' · '+esc(p.rights.map(k=>rightsLabels[k]).join(', ')||'Consultation')+'</small>':p.company?'<small>Espace distinct · '+(p.square?'Gestion Square autorisée':'Gestion Square retirée')+' · <a class="loginlink" href="'+catalogURL(p.company)+'" target="_blank" rel="noopener">Catalogue</a></small>':'<small>Espace partagé · Sans gestion Square</small>';
+   const scope=p.employee?'<small>'+esc(p.company?owner?.name||data.config.company:'Site principal')+' · '+esc(p.driver?'Livreur · tournée du jour':p.rights.map(k=>rightsLabels[k]).join(', ')||'Consultation')+'</small>':p.company?'<small>Espace distinct · '+(p.square?'Gestion Square autorisée':'Gestion Square retirée')+' · <a class="loginlink" href="'+catalogURL(p.company)+'" target="_blank" rel="noopener">Catalogue</a></small>':'<small>Espace partagé · Sans gestion Square</small>';
    const reviewer=!staff&&p.active&&!p.company&&!p.employee;
    const assigned=reviewer&&p.reviewCompany&&peopleAccess.find(x=>!x.employee&&x.company===p.reviewCompany);
    const reviewButton=reviewer&&peopleAccess.some(x=>x.company&&!x.employee)?
@@ -584,6 +585,32 @@ async function prepareAccess(obj,login){
 async function handle(op,arg,el){
  const [id,key,rid]=arg.split(':'), reopen=()=>showJob(id);
  switch(op){
+ case 'groups':groupDialog();break;
+ case 'editGroup':editGroup(id);break;
+ case 'kindList':show(partyKinds[id],btn('Groupes','groups')+people(customers.filter(c=>(c.kind||'other')===id)),true);break;
+ case 'recipients':recipients(id);break;
+ case 'copyEmails':await navigator.clipboard.writeText($('textarea',modal).value);toast('Adresses copiées');break;
+ case 'pickGroup':for(const el of $$('.pickList label:not([hidden]) input',modal))el.checked=id==='yes';break;
+ case 'registrations':registrations();break;
+ case 'approveClient':approveClient(id);break;
+ case 'denyClient':confirmBox('Désactiver ce compte','L’accès aux factures sera retiré. Les documents et la fiche client seront conservés.','disableClient',id);break;
+ case 'disableClient':await save('account.disable',{id},registrations);break;
+ case 'myAccount':await clientStatement();break;
+ case 'clientGate':clientGate(id);break;
+ case 'clientLogout':await call('account.logout');statement=null;modal.close();toast('Déconnexion réussie');break;
+ case 'clientInvoice':await openInvoice(statementItem(id),key,true);break;
+ case 'payInvoice':confirmInvoice(id);break;
+ case 'checkInvoice':case 'doPayInvoice':await payInvoice(id,op==='checkInvoice');break;
+ case 'routeToday':routeFilters.date=day(data.now);draw();break;
+ case 'assignRoute':assignRoute(job(id));break;
+ case 'proofs':proofDialog(id,key);break;
+ case 'proofView':await showProof(id,key,rid);break;
+ case 'productInfo':productInfo(id);break;
+ case 'extraPick':selection.has(+id)?selection.delete(+id):selection.add(+id);renderPublic();productInfo(key);break;
+ case 'addExtra':$('#lines').insertAdjacentHTML('beforeend',lineHTML(readOrder().state==='sale',id));estimate();break;
+ case 'format':formatText(+id);break;
+ case 'catalogFile':await catalogFile();break;
+ case 'publishCatalog':await publishCatalog();break;
  case 'reviewRight':reviewRight(arg);break;
  case 'bookingRight':bookingRight(arg);break;
  case 'reviewBook':bookReview(arg);break;
@@ -699,7 +726,7 @@ async function handle(op,arg,el){
  '<p>'+(demo?'CSV de test · 100 Ko et 250 produits au total.':'CSV ou XLSX · 5 Mo et 2 000 lignes maximum.')+' La première feuille doit contenir Code, Nom, Catégorie, Quantité et Jour. Un code existant met à jour le produit.</p><p class="hint">Tarifs omis · demi-journée à 75 %, semaine à 4 journées, 28 jours à 12 journées. Le stock doit couvrir les engagements.</p>'+
  btn('Modèle CSV','export','modele','download')+input('Fichier','file','','file',demo?'accept=".csv" required':'accept=".xlsx,.csv" required'),'Importer le fichier'));break;
  case 'cat':category=arg;renderPublic();break;
- case 'pick':selection.has(+id)?selection.delete(+id):selection.add(+id);renderPublic();break;
+ case 'pick':modal.close();selection.has(+id)?selection.delete(+id):selection.add(+id);renderPublic();break;
  case 'inquiry':inquiry();break;
  case 'confirm':case 'pickup':await save('confirm',{pickup:op==='pickup'});break;
  case 'checkout':{
@@ -740,17 +767,33 @@ document.addEventListener('submit',async e=>{
    if(a==='demoIssue'){await demoGate('issue',{days:Number(obj.days),revision:id});return}
    if(a==='placesSave'){await placesSettings(id,'save',obj);return}
    if(a==='migrate'){await maintenance('migrate',obj);return}
+   if(a==='crm.group'){obj.members=new FormData(f).getAll('members').map(Number);await save(a,{...obj,id},groupDialog);return}
+   if(a==='account.approve'){
+    await save(a,{...obj,id,newClient:obj.cid==='new',cid:obj.cid==='new'?0:Number(obj.cid.slice(1))},r=>show('Activation du compte client',
+      '<p>Remettez ce code en privé. Le client ouvre le catalogue de cette entreprise puis Mon compte → J’ai un code. Le code expire dans 24 heures.</p>'+
+      input('Catalogue', 'catalogLink',location.origin+publicURL,'text','readonly')+input('Code à usage unique','code',r.code,'text','readonly autocomplete="off"')+btn('Terminé','registrations')));return
+   }
+   if(a?.startsWith('client.')){await clientLogin(a,obj);return}
+   if(a==='proof.add'){
+     const [number,leg]=id.split(':'),image=f.elements.photo.ready;
+     if(!image)throw Error('Attendez l’aperçu de la photo avant de confirmer.');
+     await save(a,{id:number,leg,image},()=>proofDialog(number,leg),'Photo enregistrée');return
+   }
+   if(a==='route.assign'){await save(a,{...obj,id},()=>showJob(id));return}
    if(a==='employee'){
+     obj.driver=obj.driverRole==='driver';
      if(busy)return;busy=true;
      try{
        const rights=new FormData(f).getAll('rights');
        if(id){
          const p=peopleAccess.find(p=>p.login===id);
-         await accounts((await call(teamEndpoint()+'rights',{login:id,rights,revision:p.revision})).result)
+         await accounts((await call(teamEndpoint()+'rights',{login:id,rights,driver:obj.driver,revision:p.revision})).result)
        }else await prepareAccess({...obj,employee:true,rights},'')
      }finally{busy=false}
      return
    }
+   if(a==='catalogFile'){await catalogPreview(obj);return}
+   if(a==='product')obj.accessories=new FormData(f).getAll('accessories').map(Number);
    if(a==='branding'){
      if(obj.image.size>1048576)throw Error('Choisissez un logo de 1 Mo maximum.');
      const image=await new Promise((res,rej)=>{const reader=new FileReader();reader.onload=()=>res(reader.result.split(',')[1]);reader.onerror=rej;reader.readAsDataURL(obj.image)});
@@ -812,7 +855,7 @@ async function init(){
   if(returned){
     const target=sessionStorage.getItem(returnKey)||'';
     sessionStorage.removeItem(returnKey);
-    history.replaceState(null,'',endpoint+(/^#dossier\/\d+\/[a-f0-9]{48}$/.test(target)?target:''));
+    history.replaceState(null,'',endpoint+(target==='#compte'?'#compte':/^#dossier\/\d+\/[a-f0-9]{48}$/.test(target)?target:''));
   }
   const oauth=admin&&location.hash.startsWith('#paiements');
   const manage=admin&&area==='joomla'&&location.hash==='#acces';
@@ -827,6 +870,7 @@ async function init(){
   if(oauth)page='settings';
   const r=await call('read');apply(r.data);render();
   if(manage&&data.payments)await accounts();
+  if(admin&&area==='joomla'&&data.payments&&location.hash==='#catalogue')await catalogFile();
   if(privateCount&&(data.payments||data.reviewAccess||staff&&company&&allowed('rentals')))await openReview(staff?'':location.hash.split('/')[1]);
   if(backups&&data.payments)await maintenance();
   if(addresses&&data.payments)await placesSettings();
@@ -835,6 +879,7 @@ async function init(){
     const msg={failed:'Autorisation invalide ou expirée. Relancez la connexion.',refused:'Autorisation refusée.',check:'Compte connecté. Actualisez les établissements.',connected:'Compte connecté. Choisissez votre établissement.'}[location.hash.split('/')[2]];
     if(msg)toast(msg);history.replaceState(null,'',endpoint+'#paiements');
   }
+  if(!admin&&!demo&&location.hash==='#compte'){await clientStatement();return}
   if(returned&&!data.job)toast('Le serveur vérifiera le paiement. Utilisez votre lien de dossier pour consulter le solde.');
   if(!admin&&data.job?.pending)await save('verify');
  }catch(e){app.innerHTML='<p class="loading">'+esc(e.message)+' <a href="'+endpoint+'">Recharger</a></p>'}
