@@ -2,7 +2,15 @@
 namespace LX;
 require_once __DIR__.'/access.php';
 require_once __DIR__.'/places.php';
-const LX_VERSION='2.1.3';
+const LX_VERSION='2.1.4';
+
+function faviconLinks(string $root='/'):void {
+    $base=htmlspecialchars($root.'media/com_locationxpress/',ENT_QUOTES);
+    foreach ([16,32,48,64] as $size) {
+        $href=$base."favicon-$size.png?v=".LX_VERSION;
+        echo '<link rel="icon" type="image/png" sizes="'.$size.'x'.$size.'" href="'.$href.'">'."\n";
+    }
+}
 
 function inviteCookie(string $value,bool $local=false):void {
     setcookie($local?'LXActivation':'__Host-LXActivation',$value,['path'=>'/','httponly'=>true,'samesite'=>'Lax',
@@ -173,6 +181,7 @@ function serve(string $dir,string $root,bool $admin,string $csrf,string $user,bo
 <!doctype html>
 <html lang="fr-CA"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title><?=$title?> · LocationXpress</title>
+<?php if ($admin || $area==='demo') faviconLinks($root); ?>
 <?php if ($admin && empty($ctx['driver'])): ?>
 <link rel="stylesheet" href="<?=$assets?>quill.core.css?v=<?=$version?>">
 <script defer src="<?=$assets?>quill.js?v=<?=$version?>"></script>

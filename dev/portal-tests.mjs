@@ -46,22 +46,37 @@ try{
    try{await a.req(home);break}catch{await wait(40)}
  }
  const secret=randomBytes(18).toString('hex'),pass={password:secret,repeat:secret},identity={login:'test.lx',name:'Test'};
- ok((await a.req(home)).text.includes('Espace de gestion'),'connexion indépendante');
+ const loginPage=(await a.req(home)).text;
+ ok(loginPage.includes('Espace de gestion'),'connexion indépendante');
+ const icons=html=>html.match(/<link rel="icon"[^>]+>/g)||[];
+ const links=icons(loginPage);
+ const sameIcons=html=>icons(html).join()===links.join();
+ ok(links.length===4,'quatre formats de favicon sur la page de connexion');
+ for(const size of [16,32,48,64]){
+   const href=links.find(tag=>tag.includes('sizes="'+size+'x'+size+'"'))?.match(/href="([^"]+)"/)?.[1];
+   const res=await fetch('http://'+address+href),png=Buffer.from(await res.arrayBuffer());
+   ok(res.ok && res.headers.get('content-type')==='image/png' && png.toString('ascii',1,4)==='PNG' &&
+      png.readUInt32BE(16)===size && png.readUInt32BE(20)===size && png[25]===6,'favicon PNG transparent de '+size+' pixels');
+ }
  ok((await a.api(home,'read')).status===401,'dossiers réservés aux comptes actifs');
- await a.req(front);
+ ok(!icons((await a.req(front)).text).length,'favicon de gestion isolé du catalogue public');
  ok((await a.api(front,'access.list')).status===422,'aucune liste des accès sur le catalogue');
- await a.req(admin);
+ ok(sameIcons((await a.req(admin)).text),'favicon dans la gestion Joomla');
  const noKey=await a.api(admin,'places.info');
  ok(noKey.result?.enabled===false&&!noKey.result.key&&(await a.api(front,'places.info')).status===422,'aucune clé Google par défaut et configuration privée');
  ok((await a.api(front,'places.save',{target:'demo'})).status===422 && (await a.api(front,'places.suggest',{query:'Rue Exemple'})).status===422,'aucune activation publique ni appel externe sans clé');
  ok((await a.api(admin,'access.invite',identity,'invalid')).status===401,'protection CSRF');
  const issue=await a.api(admin,'access.invite',{...identity,here:true});
  ok(issue.result?.people.length===1 && !issue.result.code && a.cookies.has('LXActivation'),'activation sur cet appareil');
- ok((await a.req(home)).text.includes('Activer mon accès') && !(await b.req(home)).text.includes('Activer mon accès'),'invitation limitée au navigateur choisi');
+ const activationPage=(await a.req(home)).text;
+ ok(sameIcons(activationPage),'favicon pendant l’activation');
+ ok(activationPage.includes('Activer mon accès') && !(await b.req(home)).text.includes('Activer mon accès'),'invitation limitée au navigateur choisi');
  const prior=a.cookies.get('LXStaff');
  ok((await a.form(home,'activate',{password:'abc',repeat:'abc'})).status===422,'mot de passe trop court refusé');
  ok((await a.form(home,'activate',pass)).status===303 && prior!==a.cookies.get('LXStaff'),'activation et renouvellement de session');
- ok((await a.req(home)).text.includes('data-area="staff"'),'espace personnel sans Joomla');
+ const staffPage=(await a.req(home)).text;
+ ok(staffPage.includes('data-area="staff"'),'espace personnel sans Joomla');
+ ok(sameIcons(staffPage),'favicon dans la gestion du personnel');
  ok((await a.api(home,'places.save')).status===422,'configuration Google réservée à Joomla');
  const data=(await a.api(home,'read')).data;
  ok(data.jobs && !data.payments && !JSON.stringify(data).includes(secret),'gestion sans clés ni secrets');
@@ -91,6 +106,7 @@ try{
  for(let i=0;i<8;i++) await c.form(home,'login',{login:'essais',password:'incorrect'});
  ok((await c.form(home,'login',{login:'essais',password:'incorrect'})).text.includes('Trop de tentatives'),'limitation des essais répétés');
  const locked=await a.req(demo);
+ ok(sameIcons(locked.text),'favicon sur la page du code de démonstration');
  ok(locked.text.includes('Démonstration privée')&&!locked.text.includes('data-area=')&&
    (await b.req(catalog)).text.includes('name="code"'),'accès direct et catalogue de démo verrouillés par défaut');
  ok((await a.api(demo,'read')).status===401 && (await b.api(catalog,'read')).status===401,'les données exigent une session de démo autorisée');
@@ -108,7 +124,8 @@ try{
  const beforeDemo=a.cookies.get('LXDemo');
  ok((await a.form(demo,'unlock',credentials)).location===demo && beforeDemo!==a.cookies.get('LXDemo'),'code accepté et identifiant de session renouvelé');
  ok((await b.form(catalog,'unlock',{code:issued.code.toLowerCase().replaceAll('-',' ')})).location===catalog,'saisie simplifiée et retour au catalogue de test');
- await a.req(demo);await b.req(demo);
+ ok(sameIcons((await a.req(demo)).text),'favicon dans la démo ouverte');
+ await b.req(demo);
  ok((await a.api(demo,'demoAccess.info')).status===422 && (await a.api(demo,'demoAccess.issue',{days:1,revision:state.revision})).status===422,'gestion du code inaccessible dans la démo');
  const original=(await a.api(demo,'read')).data;
  ok((await a.api(demo,'places.info')).status===422 && (await a.api(demo,'places.details')).status===422,'la démo sans clé reste isolée des recherches facturées');
@@ -116,7 +133,7 @@ try{
  const modified=await a.api(demo,'settings',{...original.config,company:'Essai privé',version:original.version});
  ok(modified.data?.config.company==='Essai privé','modifications dans la démo');
  ok((await b.api(demo,'read')).data.config.company!==modified.data.config.company && (await a.api(admin,'read')).data.config.company!==modified.data.config.company,'isolation entre deux démos et le comptoir');
- await a.req(catalog);
+ ok(sameIcons((await a.req(catalog)).text),'favicon dans le catalogue de la démo');
  const pub=(await a.api(catalog,'read')).data;
  ok(pub.config.company==='Essai privé' && !pub.jobs && !pub.customers,'catalogue de la démo limité à sa session');
  const job=Object.values(original.jobs).find(j=>j.state==='active' && j.end>original.now);

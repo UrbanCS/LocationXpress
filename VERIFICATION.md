@@ -1,10 +1,16 @@
 # Vérification de la démo LocationXpress
 
-**17 décembre 2026 · Joomla · Version 2.1.3**
+**18 décembre 2026 · Joomla · Version 2.1.4**
 
 [Gestion](https://locationxpress.ca/gestion/) · [Démo sur invitation](https://locationxpress.ca/gestion/demo/) · [Accès du personnel](https://locationxpress.ca/administrator/index.php?option=com_locationxpress#acces) · [Catalogue public](https://locationxpress.ca/index.php?option=com_locationxpress) · [Paiements](https://locationxpress.ca/administrator/index.php?option=com_locationxpress#paiements)
 
 La démo est installée. Le compte Square du client n’est pas connecté. Les paiements et les SMS restent simulés. Les courriels et rappels sont activés pour les dossiers réels autorisés dans l’espace client. La démo sans compte reste entièrement simulée. Deux courriels de test ont été reçus dans Outlook. Aucun locataire contacté, aucun SMS envoyé et aucun débit effectué.
+
+## Contrôles de la version 2.1.4
+
+- Les 580 contrôles automatisés ont réussi, dont 12 nouveaux contrôles du favicon dans `dev/portal-tests.mjs`. La page de connexion, l’activation, la gestion Joomla, le portail du personnel et la démonstration utilisent le calendrier et la coche du logo fourni.
+- Les quatre PNG transparents de 16, 32, 48 et 64 pixels ont été contrôlés sur fond clair et foncé. Leurs empreintes SHA-256 sur le site correspondent aux fichiers locaux. Les pages publiques du catalogue restent indépendantes.
+- Ouverture du tableau de bord et vérification de la demande du code de démo dans le navigateur. Les 55 fichiers installés correspondent à l’archive Joomla. Les sauvegardes chiffrées ont été vérifiées en SQL avant et après installation.
 
 ## Contrôles de la version 2.1.3
 

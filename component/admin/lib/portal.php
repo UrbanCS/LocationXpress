@@ -128,6 +128,7 @@ function loginView(string $csrf,string $login,bool $activate,bool $personal,stri
 <html lang="fr-CA"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title><?=$title?> · LocationXpress</title>
+<?php faviconLinks(); ?>
 <link rel="stylesheet" href="/media/com_locationxpress/style.css?v=<?=LX_VERSION?>">
 </head><body class="login">
 <main>
