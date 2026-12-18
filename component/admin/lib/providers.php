@@ -27,7 +27,7 @@ function smsNumber(string $to):string {
     check((bool)preg_match('/^\+?1?(\d{10})$/D',$number,$match),'Numéro SMS invalide.');
     return '+1'.$match[1];
 }
-function transmit(array $cfg,string $channel,string $to,string $subject,string $body):void {
+function transmit(array $cfg,string $channel,string $to,string $subject,string $body,string $language='fr'):void {
     if ($channel==='email') {
         $headers=['MIME-Version'=>'1.0','Content-Type'=>'text/plain; charset=UTF-8','Content-Transfer-Encoding'=>'quoted-printable'];
         if (!empty($cfg['mail_from'])) {
@@ -36,7 +36,7 @@ function transmit(array $cfg,string $channel,string $to,string $subject,string $
         }
         $mailer=$cfg['mailer']??'mail';
         if (!empty($cfg['brand']['logo'])) {
-            [$headers['Content-Type'],$message]=brandedMessage($body,$cfg['brand']['company'],$cfg['brand']['logo']);
+            [$headers['Content-Type'],$message]=brandedMessage($body,$cfg['brand']['company'],$cfg['brand']['logo'],$language);
             unset($headers['Content-Transfer-Encoding']);
         } else $message=quoted_printable_encode(str_replace("\n","\r\n",str_replace("\r",'',$body)));
         check($mailer($to,mb_encode_mimeheader($subject,'UTF-8','B'),$message,$headers),'Courriel non transmis.');
@@ -65,7 +65,9 @@ function envelope(array $s,array $cfg,array $m):?array {
     $body=$m['body'];
     $site=$test?($cfg['site']??''):$cfg['delivery_site'];
     if ($job && $job['state']!=='cancel' && $site) {
-        $label=(!empty($job['sale']) && $job['total']>paid($job))?'Consulter et payer la vente':'Consulter le dossier';
+        $sale=!empty($job['sale']) && $job['total']>paid($job);
+        $label=($m['language']??'fr')==='en'?($sale?'View and pay for your order':'View your file'):
+            ($sale?'Consulter et payer la vente':'Consulter le dossier');
         $body.="\n".$label."\n".linkFor(['site'=>$site]+$cfg,$job);
     }
     return compact('to','body','test','channel');
@@ -77,8 +79,9 @@ function deliver(array &$s,array $cfg,array $keys):void {
         try {
             $mail=envelope($s,$cfg,$m);
             if (!$mail) {$m['status']='Simulé';continue;}
-            $prefix=$mail['test']?'[Démo] ':'';
-            transmit($cfg,$mail['channel'],$mail['to'],$prefix.$m['subject'],$prefix.$mail['body']);
+            $language=$m['language']??'fr';
+            $prefix=$mail['test']?($language==='en'?'[Demo] ':'[Démo] '):'';
+            transmit($cfg,$mail['channel'],$mail['to'],$prefix.$m['subject'],$prefix.$mail['body'],$language);
             $m['status']=$mail['test']?'Test transmis':'Transmis au service';
         } catch (\Throwable) {$m['status']='Échec de transmission';}
     }

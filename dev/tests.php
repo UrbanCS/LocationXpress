@@ -25,13 +25,15 @@ fails(fn()=>run($dir,'inquiry',['postal'=>'']+$inq,false,$t),'adresse incomplèt
 fails(fn()=>run($dir,'inquiry',['pickupDate'=>'2026-12-12']+$inq,false,$t),'départ passé refusé');
 fails(fn()=>run($dir,'inquiry',['period'=>'custom','days'=>0]+$inq,false,$t),'durée invalide refusée');
 fails(fn()=>run($dir,'inquiry',['destination'=>'other']+$inq,false,$t),'adresse de chantier obligatoire');
-$res=run($dir,'inquiry',$inq,false,$t);
+fails(fn()=>run($dir,'inquiry',['language'=>'de']+$inq,false,$t),'langue de demande inconnue refusée');
+$res=run($dir,'inquiry',['language'=>'en']+$inq,false,$t);
 ok(!isset($res['data']['customers']),'demande sans divulguer la clientèle');
 fails(fn()=>run($dir,'settings',['version'=>$version],true,$t),'rejet d’une modification périmée');
 $s=run($dir,'read',[],true,$t)['data'];
 ok(count($s['customers'])===11 && count($s['requests'][1]['pids'])===2,'fiche et demande multiproduit');
 $lead=$s['requests'][1];
 $fresh=$s['customers'][$lead['cid']];
+ok($fresh['language']==='en' && $res['result']['notice']==='Request received.','langue de la demande transmise à la nouvelle fiche');
 ok($fresh['postal']==='K1A 0B1' && $fresh['province']==='ON' && $fresh['city']==='Ottawa' && $fresh['street']===$inq['street'] &&
    $fresh['address']===$lead['address'] && !$fresh['consent'],'adresse détaillée de la demande et consentement distinct du comptoir');
 $clientData=['name'=>'Client démo','channel'=>'none','type'=>'cash','street'=>'40, rue des Pins, app. 5','city'=>'Gatineau','province'=>'QC','postal'=>'j8x1a1'];

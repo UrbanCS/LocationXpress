@@ -39,7 +39,7 @@ function contactFields(c,online){
    '<div class="addressMatches" hidden><div id="addressOptions" role="listbox" aria-label="Suggestions d’adresse"></div><span class="mapsCredit" translate="no">Google Maps</span></div>'+
    '<p class="hint" id="addressGuide">'+guide+'</p><button type="button" class="btn applyAddress" hidden>Remplir les champs</button>'+
    '<p class="addressFeedback" role="status" aria-live="polite"></p></section>';
- return details+lookup+fields(
+ return languageField(c,online)+details+lookup+fields(
    input('Numéro et rue, appartement si applicable','street',at.street,'text',required+'autocomplete="street-address" maxlength="'+(online?90:200)+'"')+
    input('Ville','city',at.city,'text',required+'autocomplete="address-level2" maxlength="50"')+
    input('Province ou État','province',at.province,'text',required+'autocomplete="address-level1" maxlength="35"')+

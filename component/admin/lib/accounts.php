@@ -20,7 +20,7 @@ function manageContacts(array &$s,string $op,array $in,array $settings):array {
     check(isset($s['accounts'][$id]),'Inscription inconnue.');
     $p=&$s['accounts'][$id];
     if ($op==='account.disable') {
-        $p=['state'=>'disabled']+array_intersect_key($p,array_flip(['name','kind','phone','email','id','at']));
+        $p=['state'=>'disabled']+array_intersect_key($p,array_flip(['name','kind','phone','email','id','at','language']));
         return compact('id');
     }
     check($op==='account.approve' && !empty($in['verified']),'Vérifiez le demandeur et son droit de consulter les factures.');
@@ -32,9 +32,10 @@ function manageContacts(array &$s,string $op,array $in,array $settings):array {
     }
     check(isset($s['customers'][$cid]),'Client introuvable.');
     foreach($s['accounts'] as $key=>$other)if($key!==$id && ($other['cid']??0)===$cid)check(false,'Une autre inscription est liée à cette fiche.');
+    if ($p['state']==='pending' && isset($p['language'])) $s['customers'][$cid]['language']=communicationLanguage($p);
     $code=bin2hex(random_bytes(16));
     $p=['cid'=>$cid,'state'=>'invited','until'=>$s['now']+86400,'invitation'=>hash('sha256',$code)]+
-        array_intersect_key($p,array_flip(['name','kind','phone','email','id','at']));
+        array_intersect_key($p,array_flip(['name','kind','phone','email','id','at','language']));
     return compact('id','code');
 }
 function accountCookie(string $tenant):string {
@@ -57,6 +58,7 @@ function accountAuth(array &$s,string $op,array $in,string $tenant,?string $cook
         $id=0;
         foreach($all as $k=>$p)if($p['email']===$email && $p['state']!=='disabled')$id=$k;
         if ($op==='register') {
+            $language=communicationLanguage($in);
             $kind=field($in,'kind',12,true);
             check(in_array($kind,['person','business'],true) && !empty($in['consent']) && empty($in['website']),'Indiquez le type et confirmez la demande.');
             $name=field($in,'name',100,true);
@@ -65,6 +67,7 @@ function accountAuth(array &$s,string $op,array $in,string $tenant,?string $cook
             if (!$id) {
                 $id=nextId($all);
                 $all[$id]=compact('id','kind','email','name','phone')+['at'=>$now,'state'=>'pending'];
+                if (isset($in['language'])) $all[$id]['language']=$language;
                 $s['version']++;
                 auditChange($s,'account.register','Portail client',$id);
             }
@@ -117,7 +120,7 @@ function accountStatement(array $s,int $cid,array $settings):array {
         $entry['busy']=!empty($j['pending']);
         $entries[]=$entry;
     }
-    return ['signedIn'=>true,'name'=>$s['customers'][$cid]['name'],'entries'=>array_reverse($entries)];
+    return ['signedIn'=>true,'language'=>$s['customers'][$cid]['language']??'fr','name'=>$s['customers'][$cid]['name'],'entries'=>array_reverse($entries)];
 }
 function accountAction(array &$s,string $op,array $in,array $settings,string $tenant,?string $cookie):array {
     $auth=accountAuth($s,$op,$in,$tenant,$cookie);

@@ -184,11 +184,13 @@ function bookReview(n){
  show('Nouvelle réservation · '+r.company,btn('Retour à l’inventaire','reviewList')+' '+tag('Hors catalogue','blue')+
   form('reviewReserve',mode+fields(input('Début','start',start,'datetime-local','required')+input('Retour prévu','end',shift(start,24),'datetime-local','required'))+
    '<div class="actions presets">'+[[4,'½ journée'],[24,'1 jour'],[168,'7 jours'],[672,'28 jours']].map(([h,t])=>btn(t,'reviewDuration',h)).join('')+'</div>'+
-   items.map(reviewItem).join('')+'<div id="estimate" role="status"></div>'+clients+contact+handoffFields()+
+   items.map(reviewItem).join('')+'<div id="estimate" role="status"></div>'+clients+(b.delegated?'':jobLanguageField())+contact+handoffFields()+
    input('Note interne','note','','text','maxlength="500"'),'Enregistrer la réservation'),true);
  const f=$('form',modal),clientBox=$('.bookingContact',f);
  if(clientBox)bindAddressSearch(f);
  function chooseClient(){
+  const choice=f.elements.jobLanguage;
+  if(choice)choice.closest('label').hidden=choice.disabled=f.elements.cid.value==='new';
   if(clientBox)clientBox.hidden=clientBox.disabled=f.elements.cid.value!=='new';
   if(f.elements.counter){
    f.elements.counter.disabled=f.elements.cid.value==='new';
@@ -257,9 +259,9 @@ function updateReviewPrice(f){
 async function submitReview(f){
  if(busy)return;
  const b=review.booking,e=f.elements,fields=Object.fromEntries(new FormData(f));
- const order={...reviewOrder(f),handoff:fields.handoff,destination:fields.destination,delivery:fields.delivery,driver:fields.driver,note:fields.note};
+ const order={...reviewOrder(f),jobLanguage:fields.jobLanguage,handoff:fields.handoff,destination:fields.destination,delivery:fields.delivery,driver:fields.driver,note:fields.note};
  if(e.cid.value==='new'){
-  order.client=Object.fromEntries(['kind','name','email','phone','street','city','province','postal'].map(k=>[k,fields[k]]))
+  order.client=Object.fromEntries(['kind','language','name','email','phone','street','city','province','postal'].map(k=>[k,fields[k]]))
  }else order.cid=Number(e.cid.value.slice(1));
  if(!b.delegated){
   await save('review.reserve',{...order,counter:fields.counter,realOrder:fields.realOrder,paymentMode:data.mode},r=>showJob(r.id),'Réservation enregistrée');

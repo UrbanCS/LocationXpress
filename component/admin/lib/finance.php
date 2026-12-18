@@ -36,7 +36,8 @@ function finishRefund(array &$s,array &$j,int $index):void {
     $r['credit']='A-'.(++$s['serial']);
     // An equal credit cancels the refunded part of the receivable. Do not
     // reopen the original charge or free rental inventory automatically.
-    notify($s,$j['id'],'Remboursement de '.cad($r['amount']).' · '.$r['credit']);
+    notify($s,$j['id'],'Remboursement de '.cad($r['amount']).' · '.$r['credit'],
+        'Refund of '.englishCad($r['amount']).' · '.$r['credit']);
 }
 function prepareRefund(array &$s,array &$j,array $in):void {
     check(!pendingRefund($j) && !$j['pending'],'Vérifiez la transaction en attente.');

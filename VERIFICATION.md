@@ -1,10 +1,17 @@
 # Vérification de la démo LocationXpress
 
-**18 décembre 2026 · Joomla · Version 2.1.5**
+**18 décembre 2026 · Joomla · Version 2.1.6**
 
 [Gestion](https://locationxpress.ca/gestion/) · [Démo sur invitation](https://locationxpress.ca/gestion/demo/) · [Accès du personnel](https://locationxpress.ca/administrator/index.php?option=com_locationxpress#acces) · [Catalogue public](https://locationxpress.ca/index.php?option=com_locationxpress) · [Paiements](https://locationxpress.ca/administrator/index.php?option=com_locationxpress#paiements)
 
 La démo est installée. Le compte Square du client n’est pas connecté. Les paiements et les SMS restent simulés. Les courriels et rappels sont activés pour les dossiers réels autorisés dans l’espace client. La démo sans compte reste entièrement simulée. Deux courriels de test ont été reçus dans Outlook. Aucun locataire contacté, aucun SMS envoyé et aucun débit effectué.
+
+## Contrôles de la version 2.1.6
+
+- 613 contrôles automatisés réussis. Les cas bilingues couvrent notamment le choix sur une demande, la validation du compte, la priorité du dossier, la conservation des factures émises, les avis, les rappels et la vérification de la langue des destinataires des groupes. Les tests de transmission utilisent des services simulés.
+- Cinq PDF générés et relus, dont une facture longue de sept pages. Le test local en navigateur confirme qu’une réservation avec une exception en anglais produit une facture en anglais au même montant, avec les boutons de téléchargement et d’impression.
+- Les 55 fichiers installés ont été comparés à l’archive et les sept scripts modifiés ont été contrôlés par HTTPS. Les sauvegardes SQL chiffrées ont été vérifiées avant et après installation.
+- En production, vérification du choix français ou anglais dans **Ma demande**, **Créer un compte**, **Ajouter un client** et **Nouvelle réservation**. Aucun formulaire de test soumis en ligne, aucun envoi réel et aucun changement aux équipements. La traduction automatique du catalogue reste distincte de cette préférence.
 
 ## Contrôles de la version 2.1.5
 

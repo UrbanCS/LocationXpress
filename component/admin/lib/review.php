@@ -182,7 +182,7 @@ function reviewReserve(array &$s,array $in,array $ctx,array $settings):array {
         $s['customers'][$cid]=$c+['id'=>$cid];
     }
     $order=['state'=>'booked','cid'=>$cid,'lines'=>$lines]+array_intersect_key($in,array_flip(
-        ['start','end','handoff','destination','delivery','driver','note','realOrder','paymentMode','counter']));
+        ['start','end','jobLanguage','handoff','destination','delivery','driver','note','realOrder','paymentMode','counter']));
     check(stamp(field($order,'start'))>=$s['now']-59,'Choisissez un départ à venir.');
     field($order,'handoff',12,true);
     if ($delegated) $id=addJob($s,$order,false,['env'=>'counter']);

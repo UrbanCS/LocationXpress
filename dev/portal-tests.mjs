@@ -338,10 +338,11 @@ try{
   const members=[j.cid];
   ok((await update('crm.group',{name:'Groupe test',members,mailing:true})).data.groups[1].members[0]===j.cid &&
      (await update('crm.group',{name:'Groupe test',members:[-1]})).status===422,'groupe d’envoi limité aux clients de cet espace');
-  const cust=visitor(),signup={name:'Entreprise',kind:'business',phone:'6135550101',email:'test@example.invalid',consent:true};
+  const cust=visitor(),signup={language:'en',name:'Entreprise',kind:'business',phone:'6135550101',email:'test@example.invalid',consent:true};
   await cust.req(front);
   ok((await cust.api(front,'account.register',signup)).result.registered && !(await cust.api(front,'account.statement')).result.signedIn,'inscription sans accès implicite');
-  const id=Object.values((await get()).registrations)[0].id;
+  const pending=await get(),id=Object.values(pending.registrations)[0].id;
+  ok(pending.registrations[id].language==='en' && pending.customers[j.cid].language!=='en','langue demandée sans modifier une fiche avant validation');
   const data={id,cid:j.cid,verified:true};
   ok((await cust.api(front,'account.approve',data)).status===422 && (await update('account.approve',{...data,verified:false})).status===422,'validation par le personnel obligatoire');
   const code=(await update('account.approve',data)).result.code;
@@ -351,6 +352,7 @@ try{
   ok(!bill.data.accounts && !bill.data.registrations[id].password && !bill.data.registrations[id].session,'secrets de connexion absents des données de gestion');
   const statement=async()=>(await cust.api(front,'account.statement')).result;
   const current=await statement(),due=current.entries.find(e=>e.id===j.id);
+  ok(current.language==='en' && due.bills[0].language==='en' && due.bills[0].title==='Invoice','préférence approuvée sur la fiche, le relevé et la facture');
   ok(due.due===j.total && due.bills[0].party.name===base.customers[j.cid].name && current.entries.every(e=>base.jobs[e.id].cid===j.cid&&!e.token&&!e.proofs),'factures et état de compte limités à la fiche approuvée');
   const payment={version:current.version,id:j.id,amount:due.due,mode:'simulation',simulate:true};
   ok((await cust.api(front,'account.pay',{...payment,id:1001})).status===422 && (await cust.api(front,'account.pay',{...payment,amount:1})).status===422,'facture étrangère et montant incorrect refusés');

@@ -1,5 +1,8 @@
 'use strict';
 const partyKinds={business:'Entreprise',person:'Particulier',other:'Autre'};
+const languageNames={fr:'Français',en:'English'};
+const languageField=(c={},online=false)=>select(online?'Langue de communication / Preferred language':'Langue de communication','language',languageNames,c.language||'fr','required');
+const jobLanguageField=(v='')=>select('Langue des communications du dossier','jobLanguage',{'':'Selon la fiche client',...languageNames},v);
 const kindField=(kind='',other=true)=>select('Type de compte','kind',{'':'Choisir un type',...(other?partyKinds:{business:'Entreprise',person:'Particulier'})},kind,'required');
 const canApprove=()=>!demo&&['customers','billing','links'].every(allowed);
 function groupBar(){
@@ -46,6 +49,7 @@ function registrations(){
 function approveClient(id){
  const a=data.registrations[id];
  show('Valider le compte',form('account.approve',summary([['Demandeur',a.name],['Type',partyKinds[a.kind]],['Courriel',a.email],['Téléphone',a.phone]])+
+  (a.state==='pending'&&a.language?'<p>Langue à appliquer à la fiche après validation · '+esc(languageNames[a.language])+'</p>':'')+
   select('Fiche donnant accès aux factures','cid',{'':'Choisir une fiche',new:'Créer une nouvelle fiche sans historique',...Object.fromEntries(customers.map(c=>['c'+c.id,'Nº '+c.id+' · '+c.name+' · '+c.email]))},a.cid?'c'+a.cid:'','required')+
   '<label class="check"><input type="checkbox" name="verified" required> J’ai vérifié l’identité du demandeur et son autorisation à consulter et régler les factures de cette fiche.</label>'+
   '<p class="hint">Ce code invalide tout accès précédent de cette inscription. Transmettez-le directement à la personne vérifiée.</p>','Générer le code de 24 h',id))
@@ -53,7 +57,7 @@ function approveClient(id){
 function clientGate(step='login'){
  const email=input('Courriel','email','','email','maxlength="150" required autocomplete="email"');
  const password=input('Mot de passe','password','','password','required minlength="12" maxlength="72" autocomplete="'+(step==='activate'?'new':'current')+'-password"');
- const body=step==='register'?kindField('',false)+input('Nom ou entreprise','name','','text','required maxlength="100"')+email+input('Téléphone','phone','','tel','required maxlength="24"')+
+ const body=step==='register'?kindField('',false)+languageField({},true)+input('Nom ou entreprise','name','','text','required maxlength="100"')+email+input('Téléphone','phone','','tel','required maxlength="24"')+
   '<input hidden name="website" autocomplete="off"><label class="check"><input type="checkbox" name="consent" required> J’accepte que l’équipe vérifie mon identité et mon droit d’accès aux factures.</label>':
   email+(step==='activate'?input('Code fourni par l’équipe','code','','text','required autocomplete="one-time-code"')+password+
    input('Confirmer le mot de passe','repeat','','password','required minlength="12" maxlength="72" autocomplete="new-password"')+'<p class="hint">Au moins 12 caractères.</p>':password);
@@ -65,30 +69,32 @@ let statement=null;
 async function clientStatement(){
  const s=(await call('account.statement')).result;statement=s;
  if(!s.signedIn)return clientGate();
+ const {t,cash,stamp}=clientFormats(s.language==='en');
  const rows=s.entries.map(j=>{
-  const mode=j.mode==='counter'?'Au comptoir':j.mode==='production'?'Square · CAD':'Essai · Aucun débit réel';
-  const pay=j.pending?'<a class="btn" rel="noreferrer" href="'+esc(j.pending)+'">Reprendre le paiement</a>'+btn('Vérifier le paiement','checkInvoice',j.id):
-   j.busy?'Paiement en cours':j.due>0?(j.payable?primary(j.mode==='simulation'?'Simuler le paiement':'Payer le solde facturé','payInvoice',j.id,'wallet'):'Contactez le comptoir pour régler ce solde.'):'';
-  return '<section class="reserveItem"><h3>Contrat L-'+j.id+'</h3>'+
-   j.bills.map(b=>'<button class="bill" data-op="clientInvoice" data-arg="'+j.id+':'+esc(b.number)+'"><span>'+esc(b.number)+' · '+date(b.at)+'</span><b>'+money(b.amount)+'</b></button>').join('')+
-   summary([['Total facturé',money(billed(j))],['Paiements',money(totalPaid(j))],['Solde facturé',money(j.due)]])+
+  const mode=j.mode==='counter'?t('Au comptoir','At the counter'):j.mode==='production'?'Square · CAD':t('Essai · Aucun débit réel','Test · No real charge');
+  const pay=j.pending?'<a class="btn" rel="noreferrer" href="'+esc(j.pending)+'">'+t('Reprendre le paiement','Resume payment')+'</a>'+btn(t('Vérifier le paiement','Check payment'),'checkInvoice',j.id):
+   j.busy?t('Paiement en cours','Payment in progress'):j.due>0?(j.payable?primary(j.mode==='simulation'?t('Simuler le paiement','Simulate payment'):t('Payer le solde facturé','Pay invoice balance'),'payInvoice',j.id,'wallet'):t('Contactez le comptoir pour régler ce solde.','Contact our team to pay this balance.')):'';
+  return '<section class="reserveItem"><h3>'+t('Contrat L-','Contract L-')+j.id+'</h3>'+
+   j.bills.map(b=>'<button class="bill" data-op="clientInvoice" data-arg="'+j.id+':'+esc(b.number)+'"><span>'+esc(b.number)+' · '+stamp(b.at)+'</span><b>'+cash(b.amount)+'</b></button>').join('')+
+   summary([[t('Total facturé','Total invoiced'),cash(billed(j))],[t('Paiements','Payments'),cash(totalPaid(j))],[t('Solde facturé','Outstanding balance'),cash(j.due)]])+
    '<div class="actions">'+tag(mode)+' '+pay+'</div></section>'
  }).join('');
- show('État de compte · '+s.name,'<div class="actions">'+btn('Actualiser','myAccount')+btn('Imprimer','print')+btn('Déconnexion','clientLogout')+'</div>'+
-  '<h3>Solde facturé · '+money(sum(s.entries,'due'))+'</h3>'+(rows||empty('Aucune facture disponible.')),true)
+ show(t('État de compte · ','Account statement · ')+s.name,'<div class="actions">'+btn(t('Actualiser','Refresh'),'myAccount')+btn(t('Imprimer','Print'),'print')+btn(t('Déconnexion','Sign out'),'clientLogout')+'</div>'+
+  '<h3>'+t('Solde facturé · ','Outstanding balance · ')+cash(sum(s.entries,'due'))+'</h3>'+(rows||empty(t('Aucune facture disponible.','No invoices available.'))),true)
 }
 async function clientLogin(a,obj){
  if(busy)return;busy=true;
  try{
   await call('account.'+a.split('.')[1],obj);
-  if(a==='client.register')show('Demande transmise','<p>Pour une nouvelle inscription, l’équipe vérifiera votre demande avant de vous remettre un code. Un compte existant conserve son accès.</p>'+btn('Fermer','close'));
+  if(a==='client.register'&&obj.language==='en')show('Request received','<p>Our team will verify new requests before providing an activation code. Existing accounts keep their access.</p>'+btn('Close','close'));
+  else if(a==='client.register')show('Demande transmise','<p>Pour une nouvelle inscription, l’équipe vérifiera votre demande avant de vous remettre un code. Un compte existant conserve son accès.</p>'+btn('Fermer','close'));
   else await clientStatement()
  }finally{busy=false}
 }
 function statementItem(id){return statement.entries.find(x=>x.id==id)}
 function confirmInvoice(id){
- const j=statementItem(id);
- confirmBox('Régler le solde facturé','L-'+id+' · '+money(j.due)+' · '+(j.mode==='production'?'Paiement réel en CAD sur la page sécurisée de Square.':'Simulation sans débit réel.'),'doPayInvoice',id,j.mode==='simulation'?'Simuler':'Continuer avec Square')
+ const j=statementItem(id),{t,cash}=clientFormats(statement.language==='en');
+ confirmBox(t('Régler le solde facturé','Pay invoice balance'),'L-'+id+' · '+cash(j.due)+' · '+(j.mode==='production'?t('Paiement réel en CAD sur la page sécurisée de Square.','Real payment in CAD on Square’s secure checkout page.'):t('Simulation sans débit réel.','Simulation with no real charge.')),'doPayInvoice',id,j.mode==='simulation'?t('Simuler','Simulate'):t('Continuer avec Square','Continue with Square'))
 }
 async function payInvoice(id,verify){
  if(busy)return;busy=true;

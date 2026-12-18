@@ -64,7 +64,7 @@ async function save(action,input={},next=null,note='Enregistré'){
    }
    modal.close();render();
    if(next)next(r.result);
-   toast(r.result.notice||note)
+   toast(r.result.notice||(!admin&&data.job?.language==='en'&&note==='Enregistré'?'Saved':note))
  }catch(e){error(e)}finally{busy=false;document.body.classList.remove('busy')}
 }
 function show(title,body,wide=false){
@@ -93,7 +93,14 @@ const row=(op,id,arr)=>`<button class="tr" data-op="${op}" data-arg="${id}">${ar
 const empty=(s='Aucun résultat pour le moment.')=>`<p class="empty">${esc(s)}</p>`;
 const clientName=c=>`<span class="person"><i title="${esc(data.types[c.type])}" class="dot ${c.type}"></i>${esc(c.name)}</span>`;
 const late=j=>j.state==='active'&&j.end<data.now;
-const status=j=>late(j)?tag('En retard','red'):tag(j.state==='active'?'En cours':data.labels[j.state],({active:'green',booked:'blue',quote:'yellow',sale:'green'})[j.state]);
+function clientFormats(english){
+ const t=(fr,en)=>english?en:fr;
+ const cash=n=>english?(n/100).toLocaleString('en-CA',{style:'currency',currency:'CAD'}):money(n);
+ const stamp=(at,clock=false)=>english?new Date(at*1000).toLocaleDateString('en-CA',{timeZone:tz,day:'numeric',month:'short',year:'numeric'})+(clock?' · '+time(at):''):date(at,clock);
+ const method=v=>english?({Comptant:'Cash',Virement:'Transfer','Terminal externe':'External terminal'}[v]||v):v;
+ return {t,cash,stamp,method}
+}
+const status=j=>late(j)?tag(!admin&&j.language==='en'?'Overdue':'En retard','red'):tag(j.state==='active'?(!admin&&j.language==='en'?'Active':'En cours'):data.labels[j.state],({active:'green',booked:'blue',quote:'yellow',sale:'green'})[j.state]);
 const tool=j=>`<span class="tool">${pic(j.lines[0])}<span>${esc(j.lines[0].name)}${j.lines.length>1?' +'+(j.lines.length-1):''}</span></span>`;
 function listing(list,mini=false){
  return cells(list.map(j=>row('job',j.id,['L-'+j.id,clientName(client(j)),tool(j),date(j.start,!mini),j.sale?'—':date(j.end,!mini),status(j)])),['Nº','Client','Outil / Équipement','Début','Retour prévu','Statut'],'contract '+(mini?'mini':''))
@@ -392,12 +399,12 @@ function productForm(id=''){
 function showClient(id){
  const c=customer(id);
  show(c.name,`<div class="actions">${tag(data.types[c.type],c.type)}${btn('Modifier','customer',id,'pencil')}${primary('Nouvelle réservation','new','booked:'+id)}</div>`+
- summary([['Type de compte',partyKinds[c.kind||'other']],['Courriel',c.email],['Téléphone',c.phone],['Adresse',c.address],['Note',c.note],['Solde facturé',money(jobs.filter(j=>j.cid==id).reduce((n,j)=>n+Math.max(0,billed(j)-totalPaid(j)),0))]])+
+ summary([['Type de compte',partyKinds[c.kind||'other']],['Langue de communication',languageNames[c.language||'fr']],['Courriel',c.email],['Téléphone',c.phone],['Adresse',c.address],['Note',c.note],['Solde facturé',money(jobs.filter(j=>j.cid==id).reduce((n,j)=>n+Math.max(0,billed(j)-totalPaid(j)),0))]])+
  '<h3>Historique</h3>'+listing(jobs.filter(j=>j.cid==id))+'<h3>État de compte</h3>'+bills(invoices().filter(b=>b.j.cid==id))+btn('Imprimer','print','','printer'),true)
 }
 function lead(id){
  const r=data.requests[id],c=customer(r.cid),items=r.pids.map(pid=>data.products[pid]),missing=items.filter(p=>!p.stock&&!p.archivedAt),archived=items.filter(p=>p.archivedAt);
- show('Demande nº '+id,summary([['Client',c.name],['Type de compte',partyKinds[c.kind||'other']],['Coordonnées',c.email+' '+c.phone],['Adresse du client',r.address||c.address||'À confirmer'],
+ show('Demande nº '+id,summary([['Client',c.name],['Type de compte',partyKinds[c.kind||'other']],['Langue de communication',languageNames[c.language||'fr']],['Coordonnées',c.email+' '+c.phone],['Adresse du client',r.address||c.address||'À confirmer'],
  ['Remise',r.handoff?handoffText(r):'À confirmer'],['Début souhaité',r.start?local(r.start).replace('T',' '):'À confirmer'],['Durée',r.duration||'À confirmer'],
  ['Retour prévu',r.end?local(r.end).replace('T',' '):'À confirmer'],['Avis à l’équipe',r.notice||'Aucun envoi'],['Produits',r.pids.map(pid=>data.products[pid].name).join(', ')],['Demande',r.body],['Avis de disponibilité',r.ready?'Préparé':r.watch?'Demandé':'Non']])+
  (archived.length?'<p class="flowHint">Équipement archivé · '+esc(archived.map(p=>p.name).join(', '))+'. Restaurez la fiche avant de préparer la soumission.</p>':'')+
@@ -422,7 +429,7 @@ function newJob(state,cid='',rid='',draft=null){
  ${data.mode==='production'?'<label class="check"><input type="checkbox" name="realOrder" required> Ce dossier pourra recevoir de vrais paiements Square et envoyer les avis autorisés.</label>':''}
  ${!sale&&data.mode==='simulation'&&values(data.deliveryModes).includes('client')?'<label class="check"><input type="checkbox" name="counter"> Dossier réel au comptoir · envoyer les avis autorisés, sans paiement en ligne</label>':''}
  ${state==='active'?'<p class="flowHint">La location démarre maintenant. Pour un départ futur, choisissez « Nouvelle réservation ».</p>':state==='booked'?'<p class="flowHint">Le matériel sera réservé pour la période choisie. Démarrez la location lors de la remise au client.</p>':''}
- ${choice}
+ ${choice}${jobLanguageField(draft?.jobLanguage)}
  ${sale?'<p class="hint">La vente retire les articles du stock de vente. '+(data.mode==='production'?'Le client pourra payer avec son lien privé.':'Ce lien est réservé aux essais. Pour encaisser, activez Square en production avant de créer la vente.')+'</p>':fields(input('Début','start',start,'datetime-local','required')+input('Retour prévu','end',end,'datetime-local','required'))+
  '<div class="actions presets">'+[[4,'½ journée'],[24,'1 jour'],[168,'7 jours'],[240,'10 jours'],[672,'28 jours']].map(([n,t])=>btn(t,'length',n)).join('')+'</div>'}
  <div id="lines">${lines.map(l=>lineHTML(sale,l.pid,l.qty)).join('')}</div>
@@ -471,16 +478,16 @@ async function estimate(){
 }
 const stateActions={quote:{order:'Transformer en commande',booked:'Réserver'},order:{booked:'Réserver',active:'Démarrer'},booked:{active:'Démarrer la location'}};
 function documentBody(j){
- const c=data.config;
+ const c=data.config,{t,cash,stamp,method}=clientFormats(!admin&&j.language==='en');
  return `<div class="paper"><div class="paperhead"><div>${brandLogo(c)}<h2>${esc(c.company)}</h2><small>${esc(c.address)}</small></div><div>${status(j)}<small>L-${j.id}</small></div></div>
  ${admin?'<h3>'+esc(client(j).name)+'</h3><p>'+esc(client(j).address)+'</p>':''}
- ${j.sale?'':summary([['Début',local(j.start).replace('T',' ')],['Retour prévu',local(j.end).replace('T',' ')],...(j.returned?[['Retour réel',local(j.returned).replace('T',' ')]]:[])])}
- <h3>Équipements</h3>
- ${j.lines.map(l=>`<div class="orderline">${pic(l)}<span>${l.qty} × ${esc(l.name)}<small>${esc(l.sku)}</small></span><b>${money(l.amount)}</b></div>`).join('')}
- ${summary([...j.extensions.map(e=>['Prolongation · '+(e.kind==='day'?'1 journée':'½ journée'),money(e.net)]),...(j.late?[['Retard · '+j.hours+' h à '+j.percent+' %',money(j.late)]]:[]),['Sous-total',money(j.net)],['Taxes ('+j.tax+' %)',money(j.total-j.net)],['Total du contrat',money(j.total)]])}
- <h3>Paiements</h3>${j.payments.length?summary(j.payments.map(p=>[date(p.at,true)+' · '+p.method+' · '+p.ref,money(p.amount)])):empty('Aucun paiement enregistré.')}
- ${summary([['Solde du contrat',money(balance(j))]])}${financeRows(j)}
- ${j.bills.length?'<h3>Factures</h3>'+j.bills.map(b=>`<button class="bill" data-op="bill" data-arg="${j.id}:${b.number}">${esc(b.number)} · ${date(b.at)} · ${esc(b.title)}<b>${money(b.amount)}</b></button>`).join(''):''}
+ ${j.sale?'':summary([[t('Début','Start'),local(j.start).replace('T',' ')],[t('Retour prévu','Due back'),local(j.end).replace('T',' ')],...(j.returned?[[t('Retour réel','Returned'),local(j.returned).replace('T',' ')]]:[])])}
+ <h3>${t('Équipements','Equipment')}</h3>
+ ${j.lines.map(l=>`<div class="orderline">${pic(l)}<span>${l.qty} × ${esc(l.name)}<small>${esc(l.sku)}</small></span><b>${cash(l.amount)}</b></div>`).join('')}
+ ${summary([...j.extensions.map(e=>[t('Prolongation · ','Extension · ')+(e.kind==='day'?t('1 journée','1 day'):t('½ journée','Half day')),cash(e.net)]),...(j.late?[[t('Retard · ','Late fee · ')+j.hours+t(' h à ',' h at ')+j.percent+t(' %','%'),cash(j.late)]]:[]),[t('Sous-total','Subtotal'),cash(j.net)],['Taxes ('+j.tax+t(' %)','%)'),cash(j.total-j.net)],[t('Total du contrat','Contract total'),cash(j.total)]])}
+ <h3>${t('Paiements','Payments')}</h3>${j.payments.length?summary(j.payments.map(p=>[stamp(p.at,true)+' · '+method(p.method)+' · '+p.ref,cash(p.amount)])):empty(t('Aucun paiement enregistré.','No payments recorded.'))}
+ ${summary([[t('Solde du contrat','Contract balance'),cash(balance(j))]])}${financeRows(j)}
+ ${j.bills.length?'<h3>'+t('Factures','Invoices')+'</h3>'+j.bills.map(b=>`<button class="bill" data-op="bill" data-arg="${j.id}:${b.number}">${esc(b.number)} · ${stamp(b.at)} · ${esc(b.title)}<b>${cash(b.amount)}</b></button>`).join(''):''}
  </div>`
 }
 function showJob(id){
@@ -498,21 +505,22 @@ function showJob(id){
  if(['quote','order','booked','sale'].includes(st)&&!paidAny(j))actions+=btn('Annuler le dossier','cancel',id,'x','danger');
  if(enabled)actions+=btn('Renouveler le lien','rotate',id,'rotate-ccw');
  if(j.pending)actions=btn('Vérifier le paiement','verifyAdmin',id,'refresh-cw')+btn('Annuler le lien en attente','cancelPay',id,'x')+btn('Vue client','portal',id,'eye');
- show(data.labels[st]+' · L-'+id,`<p>${tag(modes[j.gateway?.env||'simulation'],j.gateway?.env==='production'?'red':'blue')}</p><div class="actions">${actions}</div><p class="hint">${esc([data.types[client(j).type],j.note,handoffText(j),j.driver,j.response,j.pending?'Paiement à vérifier dans la vue client':''].filter(Boolean).join(' · '))}</p>`+proofButtons(j)+documentBody(j))
+ show(data.labels[st]+' · L-'+id,`<p>${tag(modes[j.gateway?.env||'simulation'],j.gateway?.env==='production'?'red':'blue')}</p><div class="actions">${actions}</div><p class="hint">${esc([data.types[client(j).type],languageNames[j.language||client(j).language||'fr'],j.note,handoffText(j),j.driver,j.response,j.pending?'Paiement à vérifier dans la vue client':''].filter(Boolean).join(' · '))}</p>`+proofButtons(j)+documentBody(j))
 }
 function paidAny(j){return billed(j)||totalPaid(j)||heldAmount(j)}
 function confirmBox(title,body,op,id,label='Confirmer'){
- show(title,'<p>'+esc(body)+'</p><div class="actions">'+primary(label,op,id,'check')+btn('Fermer','close')+'</div>')
+ show(title,'<p>'+esc(body)+'</p><div class="actions">'+primary(label,op,id,'check')+btn(!admin&&(data.job?.language==='en'||statement?.language==='en')?'Close':'Fermer','close')+'</div>')
 }
 function renderPublic(){
- const j=data.job;
- app.innerHTML=`<div class="public"><div class="publichead"><div><a href="${demo?endpoint.split('?')[0]:root}" aria-label="Retour au site">${logo}</a><span>${esc(data.config.company)} · ${data.mode==='counter'?'Location au comptoir':data.mode==='production'?'Location et vente':'Démonstration'}</span>${!demo&&!j?btn('Mon compte','myAccount','','user'):''}${j?btn('Imprimer','print','','printer'):btn('Ma demande ('+selection.size+')','inquiry','','clipboard-list','primary')}</div></div><main id="catalog"></main></div>`;
+ const j=data.job,{t,cash}=clientFormats(j?.language==='en');
+ document.documentElement.lang=t('fr-CA','en-CA');
+ app.innerHTML=`<div class="public"><div class="publichead"><div><a href="${demo?endpoint.split('?')[0]:root}" aria-label="${t('Retour au site','Back to site')}">${logo}</a><span>${esc(data.config.company)} · ${data.mode==='counter'?t('Location au comptoir','In-store rental'):data.mode==='production'?t('Location et vente','Rentals and sales'):t('Démonstration','Demo')}</span>${!demo&&!j?btn('Mon compte','myAccount','','user'):''}${j?btn(t('Imprimer','Print'),'print','','printer'):btn('Ma demande ('+selection.size+')','inquiry','','clipboard-list','primary')}</div></div><main id="catalog"></main></div>`;
  const box=$('#catalog');
  if(j){
-   const buttons=j.pending?`<a class="btn primary" href="${esc(j.pending.url)}">Reprendre le paiement</a>${btn('Vérifier le paiement Square','verify',j.id,'refresh-cw')}`:values(data.options).map(o=>btn(({day:'Prolonger de 1 jour',half:'Prolonger de 4 h',balance:'Payer le solde'})[o.kind]+' · '+money(o.amount),'checkout',o.kind,'wallet',o.kind==='balance'?'primary':'')).join('');
+   const buttons=j.pending?`<a class="btn primary" href="${esc(j.pending.url)}">${t('Reprendre le paiement','Resume payment')}</a>${btn(t('Vérifier le paiement Square','Check Square payment'),'verify',j.id,'refresh-cw')}`:values(data.options).map(o=>btn(({day:t('Prolonger de 1 jour','Extend by 1 day'),half:t('Prolonger de 4 h','Extend by 4 hours'),balance:t('Payer le solde','Pay balance')})[o.kind]+' · '+cash(o.amount),'checkout',o.kind,'wallet',o.kind==='balance'?'primary':'')).join('');
    box.className='portal';box.innerHTML=section(data.labels[j.state]+' · L-'+j.id,'file-text',
-    (j.state==='active'?'<div class="actions">'+btn('Confirmer le retour','confirm',j.id,'calendar-check')+btn('Demander un ramassage','pickup',j.id,'truck')+'</div><p>'+esc(j.response)+'</p>':'')+
-    '<div class="actions">'+buttons+'</div><p class="hint">'+(data.mode==='counter'?'Paiement au comptoir. Contactez l’équipe pour prolonger la location.':data.disabled?'Paiement indisponible. Communiquez avec le comptoir.':data.mode==='production'?'Paiement réel en CAD sur la page sécurisée de Square.':esc(data.square)+' · Aucun débit réel.')+'</p>'+documentBody(j));
+    (j.state==='active'?'<div class="actions">'+btn(t('Confirmer le retour','Confirm return'),'confirm',j.id,'calendar-check')+btn(t('Demander un ramassage','Request pickup'),'pickup',j.id,'truck')+'</div><p>'+esc(j.response==='Ramassage demandé'?t(j.response,'Pickup requested'):j.response==='Retour confirmé'?t(j.response,'Return confirmed'):j.response)+'</p>':'')+
+    '<div class="actions">'+buttons+'</div><p class="hint">'+(data.mode==='counter'?t('Paiement au comptoir. Contactez l’équipe pour prolonger la location.','Pay at the counter. Contact our team to extend your rental.'):data.disabled?t('Paiement indisponible. Communiquez avec le comptoir.','Payment unavailable. Please contact our team.'):data.mode==='production'?t('Paiement réel en CAD sur la page sécurisée de Square.','Real payment in CAD on Square’s secure checkout page.'):t(esc(data.square)+' · Aucun débit réel.','Test mode · No real charge.'))+'</p>'+documentBody(j));
    return
  }
  box.innerHTML=`<div class="intro"><div><h1>Équipement de location</h1><p>Choisissez vos outils et envoyez votre demande d’information.</p></div><label class="search">${icon('search')}<input id="catalogSearch" aria-label="Rechercher" placeholder="Rechercher un outil" value="${esc(query)}"></label></div>
@@ -771,10 +779,11 @@ async function handle(op,arg,el){
  case 'confirm':case 'pickup':await save('confirm',{pickup:op==='pickup'});break;
  case 'checkout':{
    const o=data.options.find(x=>x.kind===arg);
-   confirmBox('Paiement · '+data.square,money(o.amount)+(arg==='balance'?'':' · Nouveau retour le '+local(o.until).replace('T',' '))+(data.mode==='production'?' · Paiement réel auprès de Square.':' · Aucun débit réel.'),'pay',arg,data.mode==='simulation'?'Simuler le paiement':'Continuer avec Square');break}
+   const {t,cash}=clientFormats(data.job.language==='en');
+   confirmBox(t('Paiement · '+data.square,'Payment · '+(data.mode==='simulation'?'Simulation':'Square')),cash(o.amount)+(arg==='balance'?'':t(' · Nouveau retour le ',' · New return time ')+local(o.until).replace('T',' '))+(data.mode==='production'?t(' · Paiement réel auprès de Square.',' · Real payment with Square.'):t(' · Aucun débit réel.',' · No real charge.')),'pay',arg,data.mode==='simulation'?t('Simuler le paiement','Simulate payment'):t('Continuer avec Square','Continue with Square'));break}
  case 'pay':{
    const o=data.options.find(x=>x.kind===arg);
-   await save('checkout',{kind:arg,amount:o.amount,end:data.job.end,simulate:data.mode==='simulation',paymentMode:data.mode},null,'Paiement confirmé');break}
+   await save('checkout',{kind:arg,amount:o.amount,end:data.job.end,simulate:data.mode==='simulation',paymentMode:data.mode},null,data.job.language==='en'?'Payment confirmed':'Paiement confirmé');break}
  case 'verify':await save('verify');break;
  case 'verifyAdmin':await save('verify',{id},reopen);break;
  case 'cancelPay':confirmBox('Annuler le lien de paiement','Le paiement sera vérifié auprès de Square avant toute libération du créneau.','cancelLink',id);break;
@@ -898,7 +907,7 @@ document.addEventListener('submit',async e=>{
    if(a==='inquiry'){
      if(!selection.size)throw Error("Sélectionnez au moins un équipement.");
       obj.pids=[...selection];obj.source=new URLSearchParams(location.search).get('utm_source')?.slice(0,90)||'Catalogue';
-      await save(a,obj,()=>{selection.clear();renderPublic();show('Demande enregistrée','<p>Votre demande est enregistrée. Aucun outil n’a été réservé.</p>'+btn('Retour au catalogue','close'))});return
+      await save(a,obj,()=>{selection.clear();renderPublic();if(obj.language==='en')return show('Request received','<p>Your request has been recorded. No equipment has been reserved.</p>'+btn('Back to catalogue','close'));show('Demande enregistrée','<p>Votre demande est enregistrée. Aucun outil n’a été réservé.</p>'+btn('Retour au catalogue','close'))});return
    }
    await save(a,{...obj,id},['payment','dispatch','deposit','refund','refundCheck'].includes(a)?()=>showJob(id):null)
  }catch(err){error(err)}

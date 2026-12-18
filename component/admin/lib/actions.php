@@ -53,8 +53,9 @@ function settle(array &$s,array &$j,array $p,string $method,string $ref):void {
         calculate($j);
     }
     $j['payments'][]=['at'=>$s['now'],'amount'=>$p['amount'],'method'=>$method,'ref'=>$ref,'kind'=>$p['kind']];
-    if ($j['sale'] && paid($j)===$j['total']) invoice($s,$j,$j['total']-billed($j),'Facture de vente');
-    notify($s,$j['id'],$p['kind']==='balance'?'Reçu de paiement':'Prolongation confirmée');
+    if ($j['sale'] && paid($j)===$j['total']) invoice($s,$j,$j['total']-billed($j),'Facture de vente','Sales invoice');
+    notify($s,$j['id'],$p['kind']==='balance'?'Reçu de paiement':'Prolongation confirmée',
+        $p['kind']==='balance'?'Payment receipt':'Rental extension confirmed');
 }
 function action(array &$s,string $a,array $in,bool $admin,array $settings):array {
     $id=(int)($in['id']??0); $now=$s['now'];
@@ -78,7 +79,7 @@ function action(array &$s,string $a,array $in,bool $admin,array $settings):array
         $id=nextId($s['requests']); $pids=array_values($pids);
         $s['requests'][$id]=compact('id','cid','pids')+$period+$dispatch+['address'=>$address,'at'=>$now,'body'=>field($in,'body',600,true),
           'watch'=>!empty($in['watch']),'ready'=>false,'handled'=>false,'source'=>field($in,'source',90)];
-        return ['notice'=>'Demande enregistrée.','requestId'=>$id];
+        return ['notice'=>$c['language']==='en'?'Request received.':'Demande enregistrée.','requestId'=>$id];
     }
     if ($admin) {
         switch($a) {
@@ -97,7 +98,7 @@ function action(array &$s,string $a,array $in,bool $admin,array $settings):array
             case 'customer':
                 check(!$id || isset($s['customers'][$id]),'Fiche introuvable.');
                 $id=$id?:nextId($s['customers']);
-                $c=customer($in)+compact('id');
+                $c=customer($in+['language'=>$s['customers'][$id]['language']??'fr'])+compact('id');
                 $c['mailOptIn']=!empty($in['mailOptIn']) && $c['email']!=='';
                 $s['customers'][$id]=$c;
                 return compact('id');
@@ -140,10 +141,13 @@ function action(array &$s,string $a,array $in,bool $admin,array $settings):array
         return [];
     }
     if ($a==='verify' || ($admin && $a==='cancelLink')) {
-        if (!$j['pending']) return ['notice'=>'Dossier actualisé.'];
+        $english=!$admin && jobLanguage($s,$j)==='en';
+        if (!$j['pending']) return ['notice'=>$english?'File updated.':'Dossier actualisé.'];
         check(!empty($j['pending']['env']),'Vérifiez cet ancien lien dans Square.');
         $result=$settings['gateway']->reconcile($s,$id,$a==='cancelLink');
-        return ['notice'=>match($result){
+        return ['notice'=>$english?match($result){
+            'paid'=>'Payment confirmed by Square.','cancelled'=>'Link cancelled. No payment recorded.',
+            default=>'Payment pending confirmation.'}:match($result){
             'paid'=>'Paiement confirmé par Square.','cancelled'=>'Lien annulé. Aucun paiement inscrit.',
             default=>'Paiement en attente de confirmation.'}];
     }
@@ -187,11 +191,11 @@ function action(array &$s,string $a,array $in,bool $admin,array $settings):array
                 reserve($s,$j,$j['end']);
             }
             $j['state']=$dest;
-            notify($s,$id,$dest==='cancel'?'Annulation':'Confirmation · '.LABEL[$dest]);
+            notify($s,$id,$dest==='cancel'?'Annulation':'Confirmation · '.LABEL[$dest],$dest==='cancel'?'Cancellation':'Confirmation · '.LABEL_EN[$dest]);
             break;
         case 'send':
             check($s['customers'][$j['cid']]['channel']!=='none','Aucun canal sur la fiche client.');
-            notify($s,$id,LABEL[$state].' L-'.$id);
+            notify($s,$id,LABEL[$state].' L-'.$id,LABEL_EN[$state].' L-'.$id);
             break;
         case 'invoice':
             check(in_array($state,['sale','active','done','booked']),'Confirmez la réservation avant de facturer.');
@@ -204,7 +208,7 @@ function action(array &$s,string $a,array $in,bool $admin,array $settings):array
             $j['hours']=(int)ceil(max(0,$now-$j['end'])/3600);
             $j['late']=(int)round(array_sum(array_map(fn($l)=>$l['day']*$l['qty'],$j['lines']))*$j['percent']*$j['hours']/100);
             calculate($j);
-            invoice($s,$j,$j['total']-billed($j),'Facture de retour');
+            invoice($s,$j,$j['total']-billed($j),'Facture de retour','Final rental invoice');
             break;
         case 'payment':
             $p=paymentRequest($s,$j,'balance');
@@ -248,7 +252,7 @@ function present(array $s,bool $admin,array $in,array $settings):array {
         $out['drivers']=$settings['drivers']??[];
         if (!array_diff(['billing','customers','links'],$rights)) {
             foreach ($s['accounts']??[] as $id=>$a) $out['registrations'][$id]=array_intersect_key($a,
-                array_flip(['id','name','email','kind','phone','state','at','cid','until']));
+                array_flip(['id','name','email','kind','phone','language','state','at','cid','until']));
         }
         $out['payments']=$gateway?->info();
         if (!in_array('audit',$rights,true)) unset($s['events']);
@@ -292,9 +296,10 @@ function present(array $s,bool $admin,array $in,array $settings):array {
             unset($bill['party']);
         }
         unset($bill);
+        $j['language']=jobLanguage($s,$j);
         unset($j['note'],$j['driver'],$j['delivery'],$j['destination'],$j['token'],$j['cid'],$j['gateway'],$j['proofs'],$j['route']);
         $j['pending']=$j['pending']?['url'=>$j['pending']['url']]:null;
-        $out['job']=$j; $out['labels']=LABEL;
+        $out['job']=$j; $out['labels']=$j['language']==='en'?LABEL_EN:LABEL;
     }
     return $out;
 }

@@ -4,6 +4,16 @@ namespace LX;
 date_default_timezone_set('America/Toronto');
 const TYPES = ['account'=>'Au compte','cash'=>'Sur réception','deposit'=>'Dépôt requis','hold'=>'Bloqué','other'=>'Autre'];
 const LABEL = ['quote'=>'Soumission','order'=>'Commande','booked'=>'Réservation','active'=>'En location','done'=>'Retournée','cancel'=>'Annulée','sale'=>'Vente'];
+const LABEL_EN = ['quote'=>'Quote','order'=>'Order','booked'=>'Reservation','active'=>'Rental','done'=>'Returned','cancel'=>'Cancelled','sale'=>'Sale'];
+function communicationLanguage(array $input,string $default='fr'):string {
+    $language=array_key_exists('language',$input)?$input['language']:$default;
+    check(in_array($language,['fr','en'],true),'Choisissez le français ou l’anglais.');
+    return $language;
+}
+function jobLanguage(array $s,array $j):string {
+    return $j['language']??$s['customers'][$j['cid']]['language']??'fr';
+}
+function englishCad(int $amount):string {return '$'.number_format($amount/100,2,'.',',').' CAD';}
 function check($ok,string $error):void {if (!$ok) throw new \DomainException($error);}
 function field(array $in,string $key,int $max=100,bool $required=false):string {
     $v=$in[$key]??'';
@@ -62,7 +72,7 @@ function customerAddress(array $p,bool $public):array {
     return compact('street','city','province','postal','address');
 }
 function customer(array $p, bool $public=false):array {
-    $r=['name'=>field($p,'name',100,true),'email'=>strtolower(field($p,'email',150,$public)),
+    $r=['language'=>communicationLanguage($p),'name'=>field($p,'name',100,true),'email'=>strtolower(field($p,'email',150,$public)),
         'phone'=>field($p,'phone',24),'type'=>$public?'cash':field($p,'type'),
         'note'=>$public?'':field($p,'note',500),'channel'=>$public?'email':field($p,'channel')]+customerAddress($p,$public);
     check(isset(TYPES[$r['type']]) && in_array($r['channel'],['email','sms','both','none'],true),'Type ou canal invalide.');
@@ -197,6 +207,8 @@ function addJob(array &$s,array $in,bool $sample=false,array $binding=['env'=>'s
     $cid=(int)($in['cid']??0); $state=field($in,'state');
     check(isset($s['customers'][$cid]) && in_array($state,['quote','order','booked','active','sale'],true),'Sélectionnez le client et le type de document.');
     $sale=$state==='sale';
+    $override=$in['jobLanguage']??'';
+    check(in_array($override,['','fr','en'],true),'Langue du dossier invalide.');
     $start=$sale?$s['now']:stamp(field($in,'start'));
     $end=$sale?after($start,1):stamp(field($in,'end'));
     if (!$sample && in_array($state,['active','booked'])) {
@@ -228,30 +240,39 @@ function addJob(array &$s,array $in,bool $sample=false,array $binding=['env'=>'s
         'note'=>field($in,'note',500),
         'tax'=>$s['config']['tax'],'percent'=>$s['config']['percent'],'token'=>token(),'response'=>'',
         'payments'=>[],'bills'=>[],'extensions'=>[],'reminders'=>0,'pending'=>null,'created'=>$s['now']];
+    // An empty override follows the customer for future notices and invoices.
+    if ($override!=='') $j['language']=$override;
     calculate($j);
     if (in_array($state,['active','booked'])) reserve($s,$j,$end);
     if ($sale) check($s['customers'][$cid]['type']!=='hold','Compte bloqué.');
     $j['gateway']=$binding;
     $s['jobs'][$id]=$j;
-    if (!$sample && in_array($state,['active','booked','sale'])) notify($s,$id,$sale?'Commande de vente':'Confirmation de location');
+    if (!$sample && in_array($state,['active','booked','sale'])) notify($s,$id,$sale?'Commande de vente':'Confirmation de location',
+        $sale?'Sales order':($state==='booked'?'Reservation confirmation':'Rental confirmation'));
     return $id;
 }
-function notify(array &$s,int $id,string $subject,bool $reminder=false):void {
+function notify(array &$s,int $id,string $fr,string $en,bool $reminder=false):void {
     $j=$s['jobs'][$id]; $c=$s['customers'][$j['cid']];
     if ($c['channel']==='none') return;
+    $language=jobLanguage($s,$j);
+    $english=$language==='en';
+    $subject=$english?$en:$fr;
     $body="$subject · L-$id\n".implode(', ',array_map(fn($l)=>$l['qty'].' × '.$l['name'],$j['lines']));
-    if (!$j['sale']) $body.="\nDu ".date('Y-m-d H:i',$j['start'])." au ".date('Y-m-d H:i',$j['end'])." (Toronto)";
-    $body.="\nTotal ".cad($j['total']).' · Solde '.cad($j['total']-paid($j));
+    if (!$j['sale']) $body.=sprintf($english?"\nFrom %s to %s (Toronto)":"\nDu %s au %s (Toronto)",date('Y-m-d H:i',$j['start']),date('Y-m-d H:i',$j['end']));
+    $due=$j['total']-paid($j);
+    $body.=$english?"\nTotal ".englishCad($j['total']).' · Balance '.englishCad($due):"\nTotal ".cad($j['total']).' · Solde '.cad($due);
     foreach ($c['channel']==='both'?['email','sms']:[$c['channel']] as $channel) {
         $to=$c[$channel==='sms'?'phone':'email'];
         $key=nextId($s['messages']);
-        $s['messages'][$key]=compact('id','subject','body','channel','to','reminder')+['at'=>$s['now'],'status'=>'En attente','key'=>$key];
+        $s['messages'][$key]=compact('id','subject','body','channel','to','reminder','language')+['at'=>$s['now'],'status'=>'En attente','key'=>$key];
     }
 }
-function invoice(array &$s,array &$j,int $amount,string $title):void {
+function invoice(array &$s,array &$j,int $amount,string $title,string $englishTitle='Invoice'):void {
     if ($amount<=0) return;
-    $j['bills'][]=['number'=>'F-'.(++$s['serial']),'at'=>$s['now'],'title'=>$title,'amount'=>$amount,'party'=>invoiceParty($s,$j)];
-    notify($s,$j['id'],$title);
+    $language=jobLanguage($s,$j);
+    $j['bills'][]=['number'=>'F-'.(++$s['serial']),'at'=>$s['now'],'language'=>$language,
+        'title'=>$language==='en'?$englishTitle:$title,'amount'=>$amount,'party'=>invoiceParty($s,$j)];
+    notify($s,$j['id'],$title,$englishTitle);
 }
 function tick(array &$s):void {
     foreach ($s['jobs'] as &$j) {
@@ -263,12 +284,15 @@ function tick(array &$s):void {
         $last=$remaining<=3600 && $j['reminders']<2 && $s['now']-($j['lastReminder']??$j['created'])>=3600;
         if ($remaining>0 && !$j['response'] && ($first || $last)) {
             $j['reminders']++;
-            $j['lastReminder']=$s['now']; notify($s,$id,($j['gateway']['env']??'')==='counter'?'Rappel de retour · confirmer ou demander le ramassage':'Rappel de retour · confirmer ou prolonger',true);
+            $j['lastReminder']=$s['now'];
+            $counter=($j['gateway']['env']??'')==='counter';
+            notify($s,$id,$counter?'Rappel de retour · confirmer ou demander le ramassage':'Rappel de retour · confirmer ou prolonger',
+                $counter?'Return reminder · confirm your return or request pickup':'Return reminder · confirm your return or extend your rental',true);
         }
         $cycle=array_sum(array_map(fn($l)=>partialRates($l)?rate($l,28,0):$l['month']*$l['qty'],$j['lines']));
         for ($n=1;$n<=39 && after($j['start'],28*$n)<=min($j['end'],$s['now']);$n++) {
             $target=min($j['total'],gross($j,$cycle*$n));
-            invoice($s,$j,$target-billed($j),"Facture périodique · cycle $n de 28 jours");
+            invoice($s,$j,$target-billed($j),"Facture périodique · cycle $n de 28 jours","Rental invoice · 28-day cycle $n");
         }
     }
     unset($j);
@@ -277,8 +301,10 @@ function tick(array &$s):void {
         foreach ($r['pids'] as $p) if (!available($s,$p,$s['now'],$s['now']+1)) continue 2;
         $r['ready']=true;
         $key=nextId($s['messages']);
-        $s['messages'][$key]=['key'=>$key,'id'=>0,'channel'=>'email','to'=>$s['customers'][$r['cid']]['email'],
-            'subject'=>'Disponibilité','body'=>'Équipement disponible sur demande : '.implode(', ',array_map(fn($p)=>$s['products'][$p]['name'],$r['pids'])),
+        $language=$s['customers'][$r['cid']]['language']??'fr';
+        $english=$language==='en';
+        $s['messages'][$key]=['key'=>$key,'id'=>0,'language'=>$language,'channel'=>'email','to'=>$s['customers'][$r['cid']]['email'],
+            'subject'=>$english?'Equipment availability':'Disponibilité','body'=>($english?'Equipment available on request · ':'Équipement disponible sur demande · ').implode(', ',array_map(fn($p)=>$s['products'][$p]['name'],$r['pids'])),
             'at'=>$s['now'],'status'=>'En attente'];
     }
 }

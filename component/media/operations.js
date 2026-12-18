@@ -87,11 +87,14 @@ function heldAmount(j){return (j.deposits||[]).reduce((n,d)=>n+(d.op==='receive'
 function credits(j){return (j.refunds||[]).filter(r=>r.status==='complete')}
 function refundable(j,p){return p.amount-sum(credits(j).filter(r=>r.ref===p.ref),'amount')}
 function financeRows(j){
+ const en=!admin&&j.language==='en',{t,cash,stamp,method}=clientFormats(en);
+ const creditsText=en?{pending:'Pending',complete:'Refunded',failed:'Declined'}:refundLabels;
+ const depositText=en?{receive:'Deposit received',release:'Deposit returned',retain:'Deposit retained'}:deposits;
  const refunds=j.refunds||[],moves=j.deposits||[];
- return (refunds.length?'<h3>Remboursements et avoirs</h3>'+summary(refunds.map(r=>[[r.credit||refundLabels[r.status],date(r.at),r.method,admin?r.reason:''].filter(Boolean).join(' · '),money(r.amount)]))+
-   summary([['Encaissement net',money(totalPaid(j)-sum(credits(j),'amount'))]]):'')+
-  (moves.length?'<h3>Dépôt de garantie</h3>'+summary(moves.map(d=>[[d.ref,deposits[d.op],date(d.at),d.method,admin?d.reason:''].filter(Boolean).join(' · '),money(d.amount)]))+
-    summary([['Dépôt encore détenu',money(heldAmount(j))]]):'')
+ return (refunds.length?'<h3>'+t('Remboursements et avoirs','Refunds and credits')+'</h3>'+summary(refunds.map(r=>[[r.credit||creditsText[r.status],stamp(r.at),method(r.method),admin?r.reason:''].filter(Boolean).join(' · '),cash(r.amount)]))+
+   summary([[t('Encaissement net','Net payments'),cash(totalPaid(j)-sum(credits(j),'amount'))]]):'')+
+  (moves.length?'<h3>'+t('Dépôt de garantie','Security deposit')+'</h3>'+summary(moves.map(d=>[[d.ref,depositText[d.op],stamp(d.at),method(d.method),admin?d.reason:''].filter(Boolean).join(' · '),cash(d.amount)]))+
+    summary([[t('Dépôt encore détenu','Deposit held'),cash(heldAmount(j))]]):'')
 }
 function financeButtons(j){
  let buttons='';
