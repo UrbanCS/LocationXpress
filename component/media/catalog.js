@@ -177,7 +177,7 @@ function catalogCards(){
 function productInfo(id){
  const p=catalogProduct(data.products[id]),t=catalogText;
  const extras=(p.accessories||[]).map(k=>catalogProduct(data.products[k])).filter(Boolean);
- show(p.name,'<div class="notranslate" translate="no" data-catalog-product="'+p.id+'"><div class="modelIntro">'+pic(p)+'<div><p>'+esc(p.cat)+'</p><strong class="offer">'+esc(rentalOffer(p))+'</strong><p>'+catalogAvailability(p)+'</p><p>'+sourceLink(p)+'</p></div></div>'+
+ show(p.name,'<div class="notranslate" translate="no" data-catalog-product="'+p.id+'"><div class="modelIntro">'+catalogGallery(p)+'<div><p>'+esc(p.cat)+'</p><strong class="offer">'+esc(rentalOffer(p))+'</strong><p>'+catalogAvailability(p)+'</p><p>'+sourceLink(p)+'</p></div></div>'+
   '<div class="actions">'+(selection.has(p.id)?btn(t('Retirer de ma demande','Remove from request'),'pick',p.id):primary(t('Ajouter à ma demande','Add to request'),'pick',p.id))+'</div>'+
   (extras.length?'<h3>'+t('Accessoires optionnels','Optional accessories')+'</h3>'+extras.map(x=>'<div class="extraRow">'+pic(x)+'<span>'+esc(x.name)+'<small>'+esc(rentalOffer(x))+'</small></span>'+btn(selection.has(x.id)?t('Retirer','Remove'):t('Ajouter','Add'),'extraPick',x.id+':'+id)+'</div>').join(''):'')+
   descriptionHTML(p.details)+'</div>',true)

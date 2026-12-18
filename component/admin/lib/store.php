@@ -144,12 +144,14 @@ function run(string $dir,string $a,array $in,bool $admin,?int $time=null,array $
         $settings['canManageChannels']=!empty($ctx['manager']) && (!empty($ctx['joomlaManager']) || !empty($channels['delegated']));
         $settings['gateway']=$square;
         $settings['company']=$ctx['company']??'';
+        $settings['photoBase']=$base;
+        $settings['photoStaff']=!empty($ctx['photoStaff']);
         $settings['site']??=$ctx['site']??'';
         $stored=loadState($base,$tenant,$path);
         $exists=$stored!==null;
         $s=$stored??seed($now);
         $s['now']=$now;
-        if (in_array($a,['product.archive','product.restore','product.translate'],true)) {
+        if (in_array($a,['product.archive','product.restore','product.translate','product.photos'],true)) {
             // Text and archive edits never process outstanding reminders or invoices.
             check($admin && $exists,'Accès refusé.');
             check(($in['version']??null)===$s['version'],'Données modifiées ailleurs. Actualisez avant de réessayer.');

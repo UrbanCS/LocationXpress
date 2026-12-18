@@ -334,6 +334,16 @@ try{
      (await driver.api(home,'access.list')).status===422 && (await driver.api(home,'customer',{})).status===422,'accès du livreur limité côté serveur');
   function datesForTest(){return {start:assignment.outAt,end:assignment.backAt}}
   const image='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+  const attach={id:1,gallery:[{image}]};
+  ok((await a.api(front,'product.photos',attach)).status===422 && (await driver.api(home,'product.photos',attach)).status===422,
+      'aucun dépôt de photo par le livreur ou le catalogue');
+  const photos=(await update('product.photos',attach)).data.products[1].photos;
+  const publicPhoto=(await a.api(front,'read')).data.products[1].photo;
+  ok(photos.length===1 && (await a.req(photos[0])).status===200 && (await a.req(publicPhoto)).status===200,'lecture de la photo locale dans la gestion et le catalogue');
+  ok((await publicClient.req(publicPhoto.replace(front+'?option=com_locationxpress',catA))).status===404 &&
+     (await a.req(publicPhoto.replace('id=1','id=2'))).status===404,'photo refusée pour une autre fiche et une autre entreprise');
+  await update('product.photos',{id:1,gallery:[]});
+  ok((await a.req(publicPhoto)).status===404 && (await a.req(photos[0])).status===404,'ancienne adresse inaccessible après retrait');
   const payload={id:j.id,leg:'out',image};
   ok((await driver.api(home,'proof.add',{...payload,leg:'back'})).status===422 &&
      (await driver.api(home,'proof.add',{...payload,image:'incorrect'})).status===422,'étape non attribuée et image invalide refusées');

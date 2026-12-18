@@ -5,6 +5,7 @@ require_once __DIR__.'/providers.php';
 require_once __DIR__.'/finance.php';
 require_once __DIR__.'/brand.php';
 require_once __DIR__.'/catalog.php';
+require_once __DIR__.'/photos.php';
 require_once __DIR__.'/mailings.php';
 const PAYMENT_LABELS=['counter'=>'Paiement au comptoir','simulation'=>'Simulation','sandbox'=>'Square Sandbox','production'=>'Square · paiements réels','paused'=>'Paiements suspendus'];
 
@@ -12,7 +13,7 @@ function updateProduct(array &$s,array $p,int $id):int {
     if (!$id) $id=nextId($s['products']);
     else check(isset($s['products'][$id]),'Produit introuvable.');
     check(empty($s['products'][$id]['archivedAt']),'Équipement archivé. Restaurez la fiche avant de la modifier ou de réimporter ce code.');
-    $p+=array_intersect_key($s['products'][$id]??[],array_flip(['source','photo','term','offer','accessories','hidden','fr','en']));
+    $p+=array_intersect_key($s['products'][$id]??[],array_flip(['source','photo','photos','term','offer','accessories','hidden','fr','en']));
     // Only a reservation from the original sheet can create this association.
     // Editing a rental item can never turn it into a public product.
     if (isset($s['products'][$id]['reviewLine'])) {
@@ -88,7 +89,16 @@ function action(array &$s,string $a,array $in,bool $admin,array $settings):array
             case 'branding':
                 applyBrand($s,$in);return [];
             case 'product':
-                return ['id'=>saveProduct($s,$in,$id)];
+                $id=saveProduct($s,$in,$id);
+                if(array_key_exists('gallery',$in))editPhotos($s['products'][$id],$in,$settings);
+                return compact('id');
+            case 'product.photos':
+                check(is_int($in['id']??null) && isset($s['products'][$id]) && empty($s['products'][$id]['archivedAt']),'Équipement introuvable ou archivé.');
+                $p=$s['products'][$id];
+                if(isset($in['texts']))$p=array_replace($p,equipmentTexts($p,$in['texts']));
+                editPhotos($p,$in,$settings);
+                $s['products'][$id]=$p;
+                return ['id'=>$id,'notice'=>'Fiche et photos enregistrées.'];
             case 'product.translate':
                 return translateEquipment($s,$in);
             case 'product.archive':case 'product.restore':
@@ -239,10 +249,11 @@ function present(array $s,bool $admin,array $in,array $settings):array {
     $out=['now'=>$s['now'],'config'=>$s['config'],'mode'=>$mode,'square'=>PAYMENT_LABELS[$mode],'version'=>$s['version']];
     if (!empty($settings['invoiceProfile'])) $out['invoiceProfile']=$settings['invoiceProfile'];
     foreach ($s['products'] as $pid=>$p) {
+        if($admin || inCatalog($p))$p=photoView($p,$admin,$settings);
         $p['free']=available($s,$pid,$s['now'],$s['now']+1);
         if ($admin) $s['products'][$pid]=$p;
         elseif (inCatalog($p)) {
-            $out['products'][$pid]=array_intersect_key($p,array_flip(['name','id','cat','details','pic','free','sku','photo','term','offer','source','day']));
+            $out['products'][$pid]=array_intersect_key($p,array_flip(['name','id','cat','details','pic','free','sku','photo','photos','term','offer','source','day']));
             if (isset($p['fr']) && empty($in['token'])) {
                 $out['products'][$pid]['fr']=array_intersect_key($p['fr'],array_flip(['name','cat','details','source']));
                 if (array_key_exists('source',$p['fr']) && !$p['fr']['source']) unset($out['products'][$pid]['source']);

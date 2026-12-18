@@ -1,10 +1,17 @@
 # Vérification de la démo LocationXpress
 
-**18 décembre 2026 · Joomla · Version 2.1.9**
+**18 décembre 2026 · Joomla · Version 2.2.0**
 
 [Gestion](https://locationxpress.ca/gestion/) · [Démo sur invitation](https://locationxpress.ca/gestion/demo/) · [Accès du personnel](https://locationxpress.ca/administrator/index.php?option=com_locationxpress#acces) · [Catalogue public](https://locationxpress.ca/index.php?option=com_locationxpress) · [Paiements](https://locationxpress.ca/administrator/index.php?option=com_locationxpress#paiements)
 
 La démo est installée. Le compte Square du client n’est pas connecté. Les paiements et les SMS restent simulés. Les courriels et rappels sont activés pour les dossiers réels autorisés dans l’espace client. La démo sans compte reste entièrement simulée. Deux courriels de test ont été reçus dans Outlook. Aucun locataire contacté, aucun SMS envoyé et aucun débit effectué.
+
+## Contrôles de la version 2.2.0
+
+- 726 contrôles automatisés réussis et cinq PDF générés. Les essais couvrent les droits d’accès, les fichiers invalides, les modifications concurrentes, l’archivage, le retrait de la dernière photo et la restauration des photos chiffrées.
+- Sur une copie locale, ajout d’une seconde photo, rotation, changement de photo principale, enregistrement et réouverture de la galerie. Vérification du choix des vignettes et du zoom au catalogue, puis remplacement, annulation et suppression dans la gestion.
+- Publication de 58 fichiers Joomla contrôlés. Sauvegarde chiffrée et vérification SQL avant et après le transfert. Les 194 équipements par espace utilisent 192 images distinctes. Les 388 réponses HTTPS correspondent aux empreintes SHA-256 des fichiers sources. Les autres données de l’inventaire sont identiques avant et après le transfert.
+- Sur le site, ouverture de la chargeuse PT-30 dans les deux catalogues et la gestion. Vérification de la photo locale de 1 200 × 806 pixels et de l’agrandissement. Rotation puis annulation dans la gestion sans enregistrer de contenu d’essai.
 
 ## Contrôles de la version 2.1.9
 

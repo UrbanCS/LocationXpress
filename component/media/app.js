@@ -392,7 +392,7 @@ function productForm(id=''){
  const dollars=(l,f)=>amount(l,f,(p[f]||0)/100);
  if(p.archivedAt)return archivedProduct(id);
  show(id?'Modifier l’équipement':'Ajouter un outil',archiveControls(p)+(p.reviewLine?'<p>'+tag('Hors catalogue','blue')+' Inventaire complet · Ligne '+p.reviewLine+'</p>':'')+form('product',
- equipmentEditor(p)+'<h3>Inventaire et tarifs</h3>'+fields(
+ '<section class="photoEditor" aria-label="Photos de l’équipement"></section>'+equipmentEditor(p)+'<h3>Inventaire et tarifs</h3>'+fields(
  input('Code','sku',p.sku,'text',p.reviewLine?'readonly':'required')+
  input('Catégorie','cat',p.cat,'text','required list="categories"')+'<datalist id="categories">'+cats().map(g=>'<option>'+esc(g.name)+'</option>').join('')+'</datalist>'+
  select('Illustration','pic',['Mini-pelle','Nacelle','Génératrice','Scie','Plaque','Perforateur','Générique'],p.pic??6)+
@@ -400,7 +400,7 @@ function productForm(id=''){
  dollars('Demi-journée ($)','half')+dollars('Journée ($)','day')+dollars('Semaine ($)','week')+dollars('28 jours ($)','month')+
  (p.reviewLine?'':dollars('Prix de vente ($)','price')+amount('Stock de vente','saleStock',p.saleStock||0,1)))+
  descriptionEditor(p)+input('Travaux à prévoir','serviceNote',p.serviceNote),'Enregistrer',id),true);
- mountEquipmentEditor(p)
+ mountPhotoEditor(p);mountEquipmentEditor(p)
 }
 function showClient(id){
  const c=customer(id);
@@ -866,7 +866,9 @@ document.addEventListener('submit',async e=>{
    if(a==='catalogFile'){await catalogPreview(obj);return}
    if(a==='product'){
      obj.texts=f.readTexts();
-     if(f.onlyTexts()){await save('product.translate',{id:Number(id),texts:obj.texts});return}
+     const gallery=f.readGallery();
+     if(gallery)obj.gallery=gallery;
+     if(f.onlyTexts()){await save(gallery?'product.photos':'product.translate',{id:Number(id),texts:obj.texts,...(gallery?{gallery}:{})});return}
      obj.accessories=new FormData(f).getAll('accessories').map(Number);
      delete obj.extraSearch
    }

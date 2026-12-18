@@ -7,7 +7,7 @@ const ACTION_RIGHTS=[
     'route.assign'=>'rentals','proof.add'=>'rentals','proof.view'=>'rentals',
     'crm.group'=>'customers','crm.members'=>'customers','account.approve'=>'customers','account.disable'=>'customers',
     'customer'=>'customers','handle'=>'customers',
-    'product'=>'inventory','product.translate'=>'inventory','product.archive'=>'inventory','product.restore'=>'inventory','import'=>'inventory',
+    'product'=>'inventory','product.translate'=>'inventory','product.photos'=>'inventory','product.archive'=>'inventory','product.restore'=>'inventory','import'=>'inventory',
     'create'=>'rentals','move'=>'rentals','dispatch'=>'rentals','return'=>'rentals',
     'send'=>'links','rotate'=>'links',
     'invoice'=>'billing','payment'=>'billing','deposit'=>'billing','cancelLink'=>'billing','verify'=>'billing',
@@ -57,7 +57,7 @@ function changedKeys(array $before,array $after):array {
 function recordChange(array &$s,array $before,string $action,array $ctx,int $id):void {
     $actor=$ctx['actor']??match($action){'tick'=>'Planificateur','_hook'=>'Square',default=>'Portail client'};
     if (in_array($action,['read','availability','tick','_hook','verify'],true) && $before===$s) return;
-    $bucket=match($action){'customer'=>'customers','product','product.translate','product.archive','product.restore'=>'products','inquiry','handle'=>'requests',default=>'jobs'};
+    $bucket=match($action){'customer'=>'customers','product','product.translate','product.photos','product.archive','product.restore'=>'products','inquiry','handle'=>'requests',default=>'jobs'};
     $keys=($action==='settings' || $action==='branding')?changedKeys($before['config'],$s['config']):
         changedKeys($before[$bucket][$id]??[],$s[$bucket][$id]??[]);
     if ($action==='refund' || $action==='refundCheck') $keys=['refunds'];

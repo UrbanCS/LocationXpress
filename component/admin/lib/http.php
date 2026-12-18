@@ -2,7 +2,7 @@
 namespace LX;
 require_once __DIR__.'/access.php';
 require_once __DIR__.'/places.php';
-const LX_VERSION='2.1.9';
+const LX_VERSION='2.2.0';
 
 function faviconLinks(string $root='/'):void {
     $base=htmlspecialchars($root.'media/com_locationxpress/',ENT_QUOTES);
@@ -52,6 +52,11 @@ function serve(string $dir,string $root,bool $admin,string $csrf,string $user,bo
         $ctx['actor']=$area==='staff'?$member['login']:'Joomla · '.$user;
     }
     $route=$area==='demo'?'':($_GET['lx']??'');
+    $ctx['photoStaff']=$area==='staff';
+    if ($route==='equipment' && $_SERVER['REQUEST_METHOD']==='GET') {
+        serveEquipmentPhoto($storage,$admin,!empty($ctx['driver']));
+        return;
+    }
     if ($route==='oauth' && $admin && $_SERVER['REQUEST_METHOD']==='GET') {
         $status='failed';
         try {if ($squareManager) $status=run($storage,'_oauth',$_GET,true,null,$ctx);}
@@ -194,6 +199,7 @@ function serve(string $dir,string $root,bool $admin,string $csrf,string $user,bo
 <?php endif; ?>
 <link rel="stylesheet" href="<?=$assets?>style.css?v=<?=$version?>">
 <script defer src="<?=$assets?>editor.js?v=<?=$version?>"></script>
+<script defer src="<?=$assets?>photos.js?v=<?=$version?>"></script>
 <script defer src="<?=$assets?>mailings.js?v=<?=$version?>"></script>
 <script defer src="<?=$assets?>operations.js?v=<?=$version?>"></script>
 <script defer src="<?=$assets?>review.js?v=<?=$version?>"></script>

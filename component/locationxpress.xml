@@ -2,13 +2,14 @@
 <extension type="component" method="upgrade">
  <name>LocationXpress</name>
  <author>LocationXpress</author>
- <version>2.1.9</version>
+ <version>2.2.0</version>
  <description>Gestion des locations et catalogue de démonstration</description>
  <files folder="site"><filename>locationxpress.php</filename></files>
  <media destination="com_locationxpress" folder="media">
   <filename>favicon-16.png</filename><filename>favicon-32.png</filename>
   <filename>favicon-48.png</filename><filename>favicon-64.png</filename>
   <filename>editor.js</filename><filename>mailings.js</filename>
+  <filename>photos.js</filename>
   <filename>quill.js</filename><filename>quill.core.css</filename><filename>quill.js.LICENSE.txt</filename>
   <filename>catalog.js</filename><filename>routes.js</filename><filename>accounts.js</filename>
   <filename>catalog-links.js</filename>

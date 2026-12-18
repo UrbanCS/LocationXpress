@@ -1,6 +1,36 @@
 <?php
 namespace LX;
 require_once __DIR__.'/database.php';
+require_once __DIR__.'/photos.php';
+
+// An immutable encrypted object is shared by every backup that references it.
+// Keep the equipment directory alongside the .lxb files when exporting backups.
+function backupPhotos(string $base,array $states,string $key,bool $write=false,?string $restore=null):void {
+    $seen=[];$folder=$base.'/backups/equipment';
+    foreach($states as $s)foreach($s['products']??[] as $p)foreach($p['photos']??[] as $name){
+        photoFile($name);
+        if(isset($seen[$name]))continue;
+        $seen[$name]=true;
+        $archive=$folder.'/'.$name.'.lxp';
+        $aad='LX-photo-v1/'.$name;
+        if($write){
+            $file=$base.'/equipment/'.$name;
+            check(!is_link($file) && is_file($file) && hash_file('sha256',$file)===substr($name,0,64),'Photo d’équipement manquante ou endommagée.');
+            photoFolder($folder);
+            if(!is_file($archive)){
+                $iv=random_bytes(12);
+                $bytes=openssl_encrypt(file_get_contents($file),'aes-256-gcm',$key,OPENSSL_RAW_DATA,$iv,$tag,$aad);
+                check($bytes!==false,'Échec de sauvegarde de la photo.');
+                privateWrite($archive,$iv.$tag.$bytes);
+            }
+        }
+        check(is_file($archive) && !is_link($archive) && filesize($archive)>28,'Archive de photo introuvable.');
+        $raw=file_get_contents($archive);
+        $plain=openssl_decrypt(substr($raw,28),'aes-256-gcm',$key,OPENSSL_RAW_DATA,substr($raw,0,12),substr($raw,12,16),$aad);
+        check($plain!==false && hash('sha256',$plain)===substr($name,0,64),'Archive de photo invalide.');
+        if($restore!==null)storePhoto($restore,$plain,pathinfo($name,PATHINFO_EXTENSION));
+    }
+}
 
 function locations(string $base):array {
     $paths=['main'=>$base];
@@ -41,6 +71,7 @@ function readBackup(string $base,string $name):array {
     check($plain!==false,'Authentification de l’archive impossible.');
     $backup=json_decode(gzdecode($plain),true,512,JSON_THROW_ON_ERROR);
     check($backup['format']===1 && isset($backup['states']['main'],$backup['states']['staff']),'Format de sauvegarde inconnu.');
+    backupPhotos($base,$backup['states'],$key);
     return $backup;
 }
 function writeBackup(string $base,string $name):array {
@@ -53,6 +84,7 @@ function writeBackup(string $base,string $name):array {
     $key=file_get_contents($base.'/recovery.key');
     check(strlen($key)===32,'Clé de récupération non valide.');
     $data=snapshot($base);
+    backupPhotos($base,$data['states'],$key,true);
     $iv=random_bytes(12);
     $body=gzencode(json_encode($data,JSON_THROW_ON_ERROR|JSON_PRESERVE_ZERO_FRACTION),6);
     $cipher=openssl_encrypt($body,'aes-256-gcm',$key,OPENSSL_RAW_DATA,$iv,$tag,'LX-backup-v1');
@@ -118,6 +150,7 @@ function backupTask(string $base,string $op,?Records $db=null):array {
 function recoverCopy(string $base,string $name,string $dest):void {
     $copy=readBackup($base,$name);
     check(!file_exists($dest) && !is_link($dest) && mkdir($dest,0700),'Un nouveau dossier est requis.');
+    backupPhotos($base,$copy['states'],file_get_contents($base.'/recovery.key'),false,$dest);
     foreach ($copy['states'] as $tenant=>$s) {
         if ($tenant==='staff') {persist($dest,$dest.'/access.json',$s);continue;}
         $dir=$tenant==='main'?$dest:companyPath($dest,$tenant);

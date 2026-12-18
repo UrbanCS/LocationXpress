@@ -141,6 +141,10 @@ function loadState(string $base,string $key,string $path):?array {
 }
 function saveState(string $base,string $key,string $path,array $s,?array $before):void {
     $id=generation($base);
-    if ($id==='') {persist(dirname($path),$path,$s);return;}
-    Records::connect($base)->save($id,$key,$s,$before);
+    $old=$before['products']??[];$new=$s['products']??[];
+    // Withdraw before hiding. Publish only after the data transaction succeeds.
+    if($old!==$new)syncPhotoCache($base,$key,$old,$new,false);
+    if ($id==='')persist(dirname($path),$path,$s);
+    else Records::connect($base)->save($id,$key,$s,$before);
+    if($old!==$new)syncPhotoCache($base,$key,$old,$new,true);
 }
