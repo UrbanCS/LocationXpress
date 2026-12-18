@@ -23,7 +23,7 @@ function pic(p){
 }
 const tag=(label,cl='')=>`<span class="tag ${cl}">${esc(label)}</span>`;
 const sum=(list,key)=>list.reduce((n,x)=>n+x[key],0),totalPaid=j=>sum(j.payments,'amount'),balance=j=>j.total-totalPaid(j);
-const nav={dashboard:['Tableau de bord','house'],rentals:['Locations','calendar-days'],clients:['Clients','users'],inventory:['Inventaire / Outils','hammer'],bookings:['Réservations','calendar-check'],routes:['Tournées','truck'],orders:['Commandes et devis','clipboard-list'],service:['Entretien et service','wrench'],billing:['Facturation','file-text'],leads:['Demandes','inbox'],messages:['Communications','messages-square'],reports:['Rapports','chart-no-axes-column'],settings:['Paramètres','settings']};
+const nav={dashboard:['Tableau de bord','house'],rentals:['Locations','calendar-days'],clients:['Clients','users'],inventory:['Inventaire / Outils','hammer'],bookings:['Réservations','calendar-check'],routes:['Livraisons / cueillettes','truck'],orders:['Commandes et devis','clipboard-list'],service:['Entretien et service','wrench'],billing:['Facturation','file-text'],leads:['Demandes','inbox'],messages:['Communications','messages-square'],reports:['Rapports','chart-no-axes-column'],settings:['Paramètres','settings']};
 const logo=`<div class="logo">${icon('calendar-check',47)}<div>LOCATION<br><strong>XPRESS</strong></div></div>`;
 const colors=['#2382e5','#ff8a0d','#24c78e','#8764d5','#f84e4e','#acb4bd','#12a5b0'];
 let data,page='dashboard',products,archivedProducts,jobs,customers,active,booked,requests,messages,query='',filter='',selection=new Set(),category='',busy=false,timer,returnView=null;
@@ -311,7 +311,7 @@ function draw(){
  if(query){
    html=toolbar('Résultats',btn('Effacer','clear','','x'))+
    section('Clients','users',people(customers.filter(c=>matches(c.name,c.email,c.phone))))+
-   section('Outils','wrench',inventory(products.filter(p=>matches(p.name,p.sku,p.cat))))+
+   section('Outils','wrench',inventory(orderedInventory(products.filter(p=>matches(p.name,p.sku,p.cat)),inventoryOrder)),inventorySort())+
    section('Dossiers','calendar-days',listing(jobs.filter(j=>matches('L-'+j.id,client(j).name,...j.lines.map(l=>l.name+' '+l.sku),...j.bills.map(b=>b.number)))));
  }else switch(page){
  case 'dashboard':html=dashboard();break;
@@ -332,7 +332,9 @@ function draw(){
  case 'inventory':case 'service':{
    const list=products.filter(p=>(!category||p.cat===category)&&(page!=='service'||p.service)&&(filter!=='internal'||offCatalog(p)));
    html=toolbar(nav[page][0],(staff&&(data.reviewAccess||company&&(data.payments||allowed('rentals')))?btn('Inventaire complet','review','','package'):'')+(area==='joomla'&&data.payments?btn('Catalogue J. Connelly','catalogFile','','package'):'')+btn('Importer','import','','upload')+btn('Exporter','export','stock','download')+primary('Ajouter un outil','product'))+
-    section(category||(page==='inventory'?'Équipements':list.length+' produits'),'package',(page==='inventory'&&!category?inventoryFilters():'')+inventory(list),category?btn('Tout voir','page','inventory','x'):'');
+    section(category||(page==='inventory'?'Équipements':list.length+' produits'),'package',
+     (page==='inventory'&&!category?inventoryFilters():'')+inventory(page==='inventory'?orderedInventory(list,inventoryOrder):list),
+     page==='inventory'?'<div class="actions">'+(category?btn('Tout voir','page','inventory','x'):'')+inventorySort()+'</div>':'');
    if(page==='service')html+=section('Travaux prévus','wrench',list.map(p=>'<p><strong>'+esc(p.name)+'</strong> · '+esc(p.serviceNote||'À préciser')+'</p>').join('')+btn('Gérer le parc','page','inventory','arrow-right'));
    break}
  case 'billing':{
@@ -785,6 +787,14 @@ async function handle(op,arg,el){
  }
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-op]');if(b&&!busy)handle(b.dataset.op,b.dataset.arg||'',b).catch(error)});
+document.addEventListener('change',e=>{
+ if(e.target.id==='inventorySort'){
+  inventoryOrder=e.target.value;draw();$('#inventorySort')?.focus({preventScroll:true})
+ }
+ if(e.target.id==='reviewSort'){
+  reviewSortOrder=e.target.value;review.page=0;reviewResults()
+ }
+});
 document.addEventListener('input',e=>{
  if(e.target.id==='reviewQuery'||e.target.id==='reviewFilter'){
   review.query=$('#reviewQuery').value;review.filter=$('#reviewFilter').value;review.page=0;reviewResults()

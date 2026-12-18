@@ -1,4 +1,21 @@
 'use strict';
+let inventoryOrder='asc';
+function inventorySortField(id,order,original){
+ return select('Trier par',id,{asc:'Nom · A à Z',desc:'Nom · Z à A',original},order,'id="'+id+'"')
+}
+function inventorySort(){
+ return '<div class="inventorySort">'+inventorySortField('inventorySort',inventoryOrder,filter==='archives'?'Date d’archivage':'Ordre d’origine')+'</div>'
+}
+// Sort the displayed items only. Missing names stay last in both directions.
+function orderedInventory(items,order,nameOf=p=>p.name){
+ if(order==='original')return items;
+ const direction=order==='desc'?-1:1;
+ return items.slice().sort((a,b)=>{
+  const left=(nameOf(a)||'').trim(),right=(nameOf(b)||'').trim();
+  if(!left||!right)return Number(!left)-Number(!right);
+  return direction*frenchNames.compare(left,right)
+ })
+}
 function offCatalog(p){return !!(p.hidden||p.reviewLine)}
 function archiveDate(p){
  return new Date(p.archivedAt*1000).toLocaleDateString('fr-CA',{timeZone:tz,day:'numeric',month:'short',year:'numeric'})
@@ -10,7 +27,7 @@ function inventoryFilters(){
   (key==='archives'?icon('inbox',17):'')+label+' ('+n+')</button>').join('')+'</div>'
 }
 function archiveList(){
- const list=archivedProducts.filter(p=>matches(p.name,p.sku,p.cat));
+ const list=orderedInventory(archivedProducts.filter(p=>matches(p.name,p.sku,p.cat)),inventoryOrder);
  return toolbar('Inventaire / Outils',btn('Retour à l’inventaire','page','inventory','arrow-left'))+
   section('Équipements archivés','inbox',inventoryFilters()+
    (list.length?'<p class="hint">Ouvrez une fiche pour consulter ses détails'+(allowed('inventory')?' ou la restaurer':'')+'. Les contrats existants restent accessibles.</p>'+
@@ -18,7 +35,7 @@ function archiveList(){
        '<span class="tool">'+pic(p)+'<span>'+esc(p.name)+'<small>'+esc(p.sku)+'</small></span></span>',
        esc(p.cat),archiveDate(p),p.stock+' unité'+(p.stock>1?'s':''),allowed('inventory')?'Restaurer…':'Consulter'
      ])),['Équipement','Catégorie','Archivé le','Parc locatif','Action']):
-     empty(query?'Aucun équipement archivé ne correspond à la recherche.':'Aucun équipement archivé.')))
+     empty(query?'Aucun équipement archivé ne correspond à la recherche.':'Aucun équipement archivé.')),inventorySort())
 }
 function wasPublic(p){return !offCatalog(p)&&(p.stock>0||!!p.source)}
 function archiveControls(p){

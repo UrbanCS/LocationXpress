@@ -8,7 +8,7 @@ const src=name=>readFileSync(join(__dirname,'../component/media',name+'.js'),'ut
 const helpers=src('app').split(/\r?\n/).filter(line=>/^const (values|fold|tool)=/.test(line));
 helpers.push(src('app').match(/function pic\([\s\S]*?\n\}/)[0]);
 const ctx=vm.createContext({URL,document:{addEventListener(){}},icon:()=>''});
-vm.runInContext([...helpers,src('accounts'),src('editor'),src('routes'),src('catalog'),src('app').match(/function rentalPrice\([\s\S]*?\n\}/)[0]].join('\n'),ctx);
+vm.runInContext([...helpers,src('accounts'),src('editor'),src('routes'),src('catalog'),src('review'),src('app').match(/function rentalPrice\([\s\S]*?\n\}/)[0]].join('\n'),ctx);
 
 let n=0;
 function check(value,title){assert.ok(value,title);console.log(++n+' · '+title)}
@@ -54,3 +54,19 @@ ctx.data={products:{24:{archivedAt:123,photo:'archive.webp'}}};
 check(ctx.pic(line).includes('archive.webp'),'photo disponible pour le personnel après archivage');
 ctx.data={};
 check(ctx.pic(line).includes('pic generic') && ctx.pic({pid:1,pic:2}).includes('pic art2'),'repli sur les illustrations en l’absence de fiche accessible');
+
+const stock=Object.freeze([' Zamboni','Échelle 10','echelle 2','Arrosoir','Échelle 2'].map((name,id)=>({name,id})));
+const ids=order=>ctx.orderedInventory(stock,order).map(p=>p.id).join();
+check(ids('asc')==='3,2,4,1,0','inventaire de A à Z avec accents, nombres et noms identiques');
+check(ids('desc')==='0,1,2,4,3','inventaire de Z à A sans inverser les homonymes');
+check(ids('original')==='0,1,2,3,4','ordre initial préservé');
+const rows=Object.fromEntries(Array.from({length:1180},(_,i)=>[i+2,['REF-'+i,'Outil '+(1180-i)]]));
+rows[3][1]='  ';
+const review={rows,query:'',filter:'',checks:{2:{checked:true},1180:{checked:true}}};
+const keys=(order,changes={})=>ctx.reviewKeys({...review,...changes},order);
+check(keys('asc')[0]==='1181' && keys('asc')[15]==='1166','inventaire complet trié avant la pagination');
+check(keys('asc').at(-1)==='3' && keys('desc').at(-1)==='3','lignes sans description toujours en fin de liste');
+check(keys('asc',{filter:'done',query:'outil'}).join()==='1180,2','recherche et filtre de validation conservés');
+const booking={groups:{2:2,3:2},linked:{2:{name:'Aspirateur'}}};
+check(keys('asc',{booking})[0]==='2' && keys('desc',{booking,filter:'ready',query:'aspirateur'}).join()==='2,3','nom affiché de la fiche liée et numéros des lignes réservables');
+check(keys('original').join()===Object.keys(rows).join(),'retour à l’ordre du fichier sans perte de ligne');

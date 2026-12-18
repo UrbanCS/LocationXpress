@@ -26,7 +26,7 @@ function routeBoard(){
  if(!f.date)f.date=day(data.now);
  const filters=fields(input('Jour','date',f.date,'date','required')+select('Heure','hour',{'':'Toute la journée',...Object.fromEntries(Array.from({length:24},(_,i)=>['h'+String(i).padStart(2,'0'),i+' h']))},f.hour)+
  select('Livreur','login',{...driverChoices('Tous les livreurs'),'-':'Non attribué'},f.login)+select('Étape','leg',{'':'Tous les arrêts',...legs},f.leg));
- return toolbar('Tournées',btn('Aujourd’hui','routeToday')+btn('Actualiser','refresh','','refresh-cw'))+
+ return toolbar(nav.routes[0],btn('Aujourd’hui','routeToday')+btn('Actualiser','refresh','','refresh-cw'))+
   section('Planifier les livraisons et les cueillettes','truck','<div id="routeFilters">'+filters+'</div><div id="routeList">'+visitsHTML()+'</div>')
 }
 function stopsForDay(){

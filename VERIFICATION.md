@@ -1,10 +1,16 @@
 # Vérification de la démo LocationXpress
 
-**18 décembre 2026 · Joomla · Version 2.1.4**
+**18 décembre 2026 · Joomla · Version 2.1.5**
 
 [Gestion](https://locationxpress.ca/gestion/) · [Démo sur invitation](https://locationxpress.ca/gestion/demo/) · [Accès du personnel](https://locationxpress.ca/administrator/index.php?option=com_locationxpress#acces) · [Catalogue public](https://locationxpress.ca/index.php?option=com_locationxpress) · [Paiements](https://locationxpress.ca/administrator/index.php?option=com_locationxpress#paiements)
 
 La démo est installée. Le compte Square du client n’est pas connecté. Les paiements et les SMS restent simulés. Les courriels et rappels sont activés pour les dossiers réels autorisés dans l’espace client. La démo sans compte reste entièrement simulée. Deux courriels de test ont été reçus dans Outlook. Aucun locataire contacté, aucun SMS envoyé et aucun débit effectué.
+
+## Contrôles de la version 2.1.5
+
+- Les 588 contrôles automatisés ont réussi, dont huit nouveaux tests de tri. Les essais couvrent les accents, les nombres, les homonymes, les lignes sans description, les noms des fiches liées et les filtres sur 1 180 lignes fictives.
+- En ligne, le menu et le titre affichent **Livraisons / cueillettes**. Vérification des 194 équipements actifs et des six archives dans les deux sens. Dans **Inventaire complet**, contrôles du passage à la page suivante, du retour à l’ordre du fichier, du maintien de la sélection et du filtre de validation. Aucune réservation créée.
+- Contrôle du rendu sur ordinateur et mobile. Les 55 fichiers publiés correspondent à l’archive. Vérification des sauvegardes chiffrées en SQL avant et après installation.
 
 ## Contrôles de la version 2.1.4
 

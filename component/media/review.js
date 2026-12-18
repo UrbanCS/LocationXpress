@@ -1,6 +1,6 @@
 'use strict';
 // The original count remains separate from each confirmed internal rental item.
-let review=null;
+let review=null,reviewSortOrder='asc';
 function bookingRight(login){
  const person=peopleAccess.find(x=>x.login===login);
  const owner=peopleAccess.find(x=>!x.employee&&x.company===person.reviewCompany);
@@ -77,20 +77,27 @@ function reviewList(){
  const options={'':'Toutes les lignes',...(r.booking?{ready:'Tarifs enregistrés',setup:'À configurer'}:{}),...(r.limited?{}:{pending:'À vérifier',done:'Vérifiées',...reviewFlags})};
  show(reviewTitle(),tag('Privé · hors catalogue','yellow')+' '+(r.limited?'<p>Choisissez les équipements à réserver. Seul le personnel autorisé peut configurer les tarifs.</p>':
   tag(done+' / '+r.totals.lines+' vérifiées',done?'green':'')+reviewSummary(r))+
-  fields(input('Recherche','reviewQuery',r.query,'search','id="reviewQuery" placeholder="Code, description, série, nº de ligne…"')+
-  select('Filtrer','reviewFilter',options,r.filter,'id="reviewFilter"'))+
+  '<div class="fields reviewFilters">'+input('Recherche','reviewQuery',r.query,'search','id="reviewQuery" placeholder="Code, description, série, nº de ligne…"')+
+  select('Filtrer','reviewFilter',options,r.filter,'id="reviewFilter"')+inventorySortField('reviewSort',reviewSortOrder,'Ordre du fichier')+'</div>'+
   '<div id="reviewResults"></div>'+(r.limited?'':'<details class="countProof"><summary>Contrôle de l’import</summary>'+
   '<p>Enregistré le '+date(r.imported,true)+' · Empreintes SHA-256</p>'+
   ['sourceHash','rowsHash','catalogHash'].map((key,i)=>'<p>'+['Classeur','Lignes conservées','Fiches actives'][i]+'<code>'+esc(r[key])+'</code></p>').join('')+'</details>'),true);
  reviewResults()
 }
-function reviewResults(){
- const r=review,q=fold(r.query.trim()),f=r.filter,size=15;
+function reviewName(r,n){
+ return (r.booking?.linked[r.booking.groups[n]]?.name||r.rows[n][1]||'').trim()
+}
+function reviewKeys(r,order){
+ const q=fold(r.query.trim()),f=r.filter;
  const keys=Object.keys(r.rows).filter(n=>{
   const v=r.rows[n],done=!!r.checks?.[n]?.checked,p=r.booking?.linked[r.booking.groups[n]];
   if(f && !(f==='ready'?!!p:f==='setup'?!p:f==='done'?done:f==='pending'?!done:r.flags[n].includes(f)))return false;
   return !q||n===q||fold([v[0],v[1],v[2],v[3],v[4],v[5],v[16],p?.name].join(' ')).includes(q)
  });
+ return orderedInventory(keys,order,n=>reviewName(r,n))
+}
+function reviewResults(){
+ const r=review,size=15,keys=reviewKeys(r,reviewSortOrder);
  const pages=Math.max(1,Math.ceil(keys.length/size));
  r.page=Math.max(0,Math.min(r.page,pages-1));
  const start=r.page*size;
@@ -99,7 +106,7 @@ function reviewResults(){
    if(r.booking){
     const group=r.booking.groups[n],p=r.booking.linked[group],chosen=r.selected.has(group);
     const canSelect=p?!p.archived&&p.stock>0:r.booking.setup;
-    const title='<b>'+esc(p?.name||v[1]||'Sans description')+'</b><small>'+esc([v[0],v[2],v[3]].filter(Boolean).join(' · '))+' · Ligne '+n+'</small>';
+    const title='<b>'+esc(reviewName(r,n)||'Sans description')+'</b><small>'+esc([v[0],v[2],v[3]].filter(Boolean).join(' · '))+' · Ligne '+n+'</small>';
     const status=p?.archived?tag('Archivé','blue'):p?tag(money(p.day)+' / j','green')+'<small>Stock · '+p.stock+'</small>':tag('À configurer','yellow');
     return '<div class="reviewItem">'+
       (canSelect?'<button class="pickItem" data-op="reviewSelect" data-arg="'+n+'" aria-label="Sélectionner la ligne '+n+'" aria-pressed="'+chosen+'">'+(chosen?icon('check',16):'')+'</button>':'<span></span>')+
@@ -108,7 +115,7 @@ function reviewResults(){
       '<div>'+status+'</div>'+(canSelect?primary('Réserver','reviewBook',n,'calendar-check'):'<small>'+(p?.archived?'Indisponible':p?'Stock nul':'Voir le responsable')+'</small>')+'</div>'
    }
   return row('reviewLine',n,[
-   '<b>'+esc(v[0])+'</b><small>'+esc(v[1]||'Sans description')+'</small>',
+   '<b>'+esc(v[0])+'</b><small>'+esc(reviewName(r,n)||'Sans description')+'</small>',
    'Ligne '+n+'<small>'+esc([v[2],v[3]].filter(Boolean).join(' · '))+'</small>',
    'G · '+esc(v[6])+'<small>R · '+esc(v[17])+'</small>',
    tag('Écart '+v[11],Number(v[11])?'yellow':'')+'<small>Après · '+esc(v[18])+'</small>',
