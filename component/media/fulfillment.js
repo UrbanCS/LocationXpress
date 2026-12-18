@@ -1,11 +1,12 @@
 'use strict';
 function handoffFields(record={},publicForm=false){
+ const t=catalogText;
  const mode=record.handoff||(record.delivery?'delivery':'pickup');
  const choice=record.destination||(record.delivery?'other':'customer');
  const option=(value,name)=>'<label><input type="radio" name="handoff" value="'+value+'" '+(mode===value?'checked':'')+' required><span>'+name+'</span></label>';
- return '<fieldset class="handoff"><legend>Mode de remise</legend><div class="handoffOptions">'+option('pickup','Ramassage au comptoir')+option('delivery','Livraison')+'</div>'+
-  '<div class="deliveryOptions">'+select('Lieu de livraison','destination',{customer:publicForm?'Mon adresse':'Adresse du client',other:'Autre adresse'},choice)+
-  '<div class="clientAddress"></div><div class="otherAddress">'+input('Adresse complète de livraison','delivery',choice==='other'?record.delivery:'','text','maxlength="200" placeholder="Rue, ville, province et code postal"')+'</div>'+
+ return '<fieldset class="handoff"><legend>'+t('Mode de remise','Pickup or delivery')+'</legend><div class="handoffOptions">'+option('pickup',t('Ramassage au comptoir','Pickup at the counter'))+option('delivery',t('Livraison','Delivery'))+'</div>'+
+  '<div class="deliveryOptions">'+select(t('Lieu de livraison','Delivery location'),'destination',{customer:publicForm?t('Mon adresse','My address'):'Adresse du client',other:t('Autre adresse','Other address')},choice)+
+  '<div class="clientAddress"></div><div class="otherAddress">'+input(t('Adresse complète de livraison','Full delivery address'),'delivery',choice==='other'?record.delivery:'','text','maxlength="200" placeholder="'+t('Rue, ville, province et code postal','Street, city, province and postal code')+'"')+'</div>'+
   (publicForm?'':input('Camion et chauffeur (facultatif)','driver',record.driver,'text','maxlength="80"'))+'</div></fieldset>'
 }
 function updateHandoff(f){
@@ -22,23 +23,24 @@ function updateHandoff(f){
  $('.otherAddress',f).hidden=!other;
  e.delivery.disabled=!delivery||!other;e.delivery.required=delivery&&other;
  preview.hidden=other;
- preview.textContent=address||(online?'Votre adresse ci-dessus sera utilisée.':cid?'Adresse absente. Choisissez « Autre adresse » ou complétez la fiche client.':'Sélectionnez le client pour afficher son adresse.');
+ preview.textContent=address||(online?catalogText('Votre adresse ci-dessus sera utilisée.','We will use the address above.'):cid?'Adresse absente. Choisissez « Autre adresse » ou complétez la fiche client.':'Sélectionnez le client pour afficher son adresse.');
  preview.classList.toggle('danger',!online&&!!cid&&!address);
  e.destination.setCustomValidity(delivery&&!other&&cid&&!address?'Indiquez une autre adresse ou complétez la fiche client.':'');
  if(online){
   const custom=e.period.value==='custom';
   e.days.disabled=!custom;e.days.required=custom;e.days.closest('label').hidden=!custom;
-  $('#pickupLabel',f).textContent=delivery?'Date de livraison souhaitée':'Date de ramassage souhaitée'
+  $('#pickupLabel',f).textContent=delivery?catalogText('Date de livraison souhaitée','Preferred delivery date'):catalogText('Date de ramassage souhaitée','Preferred pickup date')
  }
 }
 function handoffText(r){
  return r.handoff==='delivery'||!r.handoff&&r.delivery?'Livraison · '+(r.delivery||'Adresse à confirmer'):'Ramassage au comptoir'
 }
 function scheduleInquiry(){
- return handoffFields({},true)+fields(input('<span id="pickupLabel">Date de ramassage souhaitée</span>','pickupDate','','date','required min="'+day(data.now)+'"')+
-  input('Heure souhaitée (Toronto)','pickupTime','08:00','time','required')+
-  select('Durée souhaitée','period',{'':'Choisir une durée',half:'Demi-journée (4 h)',day:'1 journée',week:'1 semaine',month:'4 semaines (28 jours)',custom:'Autre durée en jours'},'','required')+
-  input('Nombre de jours','days',2,'number','min="1" max="1092" step="1"'))
+ const t=catalogText;
+ return handoffFields({},true)+fields(input('<span id="pickupLabel">'+t('Date de ramassage souhaitée','Preferred pickup date')+'</span>','pickupDate','','date','required min="'+day(data.now)+'"')+
+  input(t('Heure souhaitée (Toronto)','Preferred time (Toronto)'),'pickupTime','08:00','time','required')+
+  select(t('Durée souhaitée','Rental period'),'period',{'':t('Choisir une durée','Choose a duration'),half:t('Demi-journée (4 h)','Half day (4 h)'),day:t('1 journée','1 day'),week:t('1 semaine','1 week'),month:t('4 semaines (28 jours)','4 weeks (28 days)'),custom:t('Autre durée en jours','Custom number of days')},'','required')+
+  input(t('Nombre de jours','Number of days'),'days',2,'number','min="1" max="1092" step="1"'))
 }
 function servicePanel(s){
  const dest=s.inbox||{},profile=s.invoiceProfile;

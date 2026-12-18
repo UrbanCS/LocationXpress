@@ -1,8 +1,10 @@
 <?php
-// Convert locally cached English rental pages to a reviewable data file.
+// Convert locally cached rental pages to a reviewable data file.
 // No website data belongs in the Joomla extension or the source repository.
 $dir=$argv[1];
-$urls=json_decode(file_get_contents("$dir/urls.json"),true,512,JSON_THROW_ON_ERROR);
+$fr=($argv[2]??'')==='--fr';
+$urls=json_decode(file_get_contents($dir.($fr?'/pairs.json':'/urls.json')),true,512,JSON_THROW_ON_ERROR);
+$reviewed=$fr && is_file("$dir/reviewed.json")?json_decode(file_get_contents("$dir/reviewed.json"),true,512,JSON_THROW_ON_ERROR):[];
 $rows=[];$stats=[];
 function cleaned(string $s):string {return trim(preg_replace('/\s+/u',' ',$s));}
 function prose(DOMNode $n):string {
@@ -21,13 +23,28 @@ function prose(DOMNode $n):string {
     };
 }
 foreach ($urls as $url) {
-    $file=$dir.'/'.str_replace('/','_',trim(explode('/en/',$url)[1],'/')).'.html';
+    if($fr){
+        $pair=$url;
+        $url=$pair['url'];
+        $sku='JCR-'.strtoupper(substr(hash('sha256',$url),0,10));
+        checkExtraction($pair['sku']===$sku && preg_match('~^https://www\.jconnellyrental\.com/produits-location/[a-z0-9_%-]+/$~iD',$pair['fr']),$sku);
+        $file=$dir.'/'.$sku.'.html';
+        if(!is_file($file) && isset($reviewed[$sku])){
+            // A translated copy of a saved product with no working source page.
+            $rows[]=['sku'=>$sku,'source'=>'','url'=>$url]+$reviewed[$sku];
+            continue;
+        }
+    }else $file=$dir.'/'.str_replace('/','_',trim(explode('/en/',$url)[1],'/')).'.html';
     if(!file_exists($file))continue;
     $dom=new DOMDocument();
     @$dom->loadHTML('<?xml encoding="UTF-8">'.file_get_contents($file),LIBXML_NONET);
     $x=new DOMXPath($dom);
     $read=fn($q)=>cleaned($x->evaluate('string(//main'.$q.')'));
-    $name=$read('//h1');
+    $name=$read($fr?'//div[contains(@class,"ariane")]/span[last()]':'//h1');
+    if($fr){
+        $back=$x->evaluate('string(//a[@hreflang="en"]/@href)');
+        checkExtraction($back===$url,"English source mismatch $sku");
+    }
     $cat=$read('//div[contains(@class,"ariane")]//a[1]');
     $price=$read('//p[contains(@class,"rates__price")]');
     $term=$read('//span[starts-with(normalize-space(text()),"*")]');
@@ -43,9 +60,11 @@ foreach ($urls as $url) {
         $stats['head'][$heading]=1+($stats['head'][$heading]??0);
     }
     $details=implode("\n\n",$sections);
+    if($fr)$details=str_replace(['Guarde-corps and ','Roues and '],['Garde-corps et ','Roues et '],$details);
     $stats['term'][$term]=1+($stats['term'][$term]??0);
     $stats['domain'][parse_url($img,PHP_URL_HOST)??'none']=true;
-    $rows[]=compact('url','name','cat','price','term','img','details');
+    $rows[]=$fr?['sku'=>$sku,'source'=>$pair['fr'],'heading'=>$read('//h1')]+compact('url','name','cat','price','term','img','details'):
+        compact('url','name','cat','price','term','img','details');
 }
 file_put_contents($dir.'/scan.json',json_encode($rows,JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR));
 echo count($rows).' pages '.json_encode($stats).PHP_EOL;
@@ -53,6 +72,16 @@ echo count($rows).' pages '.json_encode($stats).PHP_EOL;
 
 checkExtraction(count($rows)===count($urls) && count($rows)>0,'Pages manquantes');
 function checkExtraction($ok,$s){if(!$ok)throw new RuntimeException($s);}
+if($fr){
+    $translations=[];
+    foreach($rows as $p){
+        $sku=$p['sku'];
+        checkExtraction(!isset($translations[$sku]) && $p['name'] && $p['cat'] && $p['details'],$sku);
+        $translations[$sku]=array_intersect_key($p,array_flip(['name','cat','details','source']));
+    }
+    file_put_contents($dir.'/fr.json',json_encode($translations,JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR));
+    exit;
+}
 foreach($rows as &$p){
     checkExtraction($p['name'] && $p['cat'] && $p['details'] && str_contains($p['details'],'## Features') &&
         preg_match('/^Rental: Starting from: \$([0-9]+(?:[.,][0-9]{2})?)\*$/D',$p['price'],$m),$p['url']);

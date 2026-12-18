@@ -3,7 +3,7 @@ const partyKinds={business:'Entreprise',person:'Particulier',other:'Autre'};
 const languageNames={fr:'Français',en:'English'};
 const languageField=(c={},online=false)=>select(online?'Langue de communication / Preferred language':'Langue de communication','language',languageNames,c.language||'fr','required');
 const jobLanguageField=(v='')=>select('Langue des communications du dossier','jobLanguage',{'':'Selon la fiche client',...languageNames},v);
-const kindField=(kind='',other=true)=>select('Type de compte','kind',{'':'Choisir un type',...(other?partyKinds:{business:'Entreprise',person:'Particulier'})},kind,'required');
+const kindField=(kind='',other=true)=>select(catalogText('Type de compte','Account type'),'kind',{'':catalogText('Choisir un type','Select a type'),...(other?partyKinds:{business:catalogText('Entreprise','Business'),person:catalogText('Particulier','Individual')})},kind,'required');
 const canApprove=()=>!demo&&['customers','billing','links'].every(allowed);
 function groupBar(){
  const pending=values(data.registrations).filter(a=>a.state==='pending').length;
@@ -55,15 +55,16 @@ function approveClient(id){
   '<p class="hint">Ce code invalide tout accès précédent de cette inscription. Transmettez-le directement à la personne vérifiée.</p>','Générer le code de 24 h',id))
 }
 function clientGate(step='login'){
- const email=input('Courriel','email','','email','maxlength="150" required autocomplete="email"');
- const password=input('Mot de passe','password','','password','required minlength="12" maxlength="72" autocomplete="'+(step==='activate'?'new':'current')+'-password"');
- const body=step==='register'?kindField('',false)+languageField({},true)+input('Nom ou entreprise','name','','text','required maxlength="100"')+email+input('Téléphone','phone','','tel','required maxlength="24"')+
-  '<input hidden name="website" autocomplete="off"><label class="check"><input type="checkbox" name="consent" required> J’accepte que l’équipe vérifie mon identité et mon droit d’accès aux factures.</label>':
-  email+(step==='activate'?input('Code fourni par l’équipe','code','','text','required autocomplete="one-time-code"')+password+
-   input('Confirmer le mot de passe','repeat','','password','required minlength="12" maxlength="72" autocomplete="new-password"')+'<p class="hint">Au moins 12 caractères.</p>':password);
- show(({register:'Créer un compte',login:'Mon compte',activate:'Activer mon accès'})[step],form('client.'+step,body,({register:'Demander mon accès',activate:'Activer',login:'Me connecter'})[step])+
-  '<div class="actions">'+(step==='login'?btn('Créer un compte','clientGate','register')+btn('J’ai un code','clientGate','activate'):btn('Déjà inscrit','clientGate','login'))+'</div>'+
-  '<p class="hint">Après vérification, l’équipe vous remettra un code personnel. Pour un nouveau code ou un mot de passe oublié, contactez le comptoir.</p>')
+ const t=catalogText;
+ const email=input(t('Courriel','Email'),'email','','email','maxlength="150" required autocomplete="email"');
+ const password=input(t('Mot de passe','Password'),'password','','password','required minlength="12" maxlength="72" autocomplete="'+(step==='activate'?'new':'current')+'-password"');
+ const body=step==='register'?kindField('',false)+languageField({language:catalogLocale},true)+input(t('Nom ou entreprise','Name or company'),'name','','text','required maxlength="100"')+email+input(t('Téléphone','Phone'),'phone','','tel','required maxlength="24"')+
+  '<input hidden name="website" autocomplete="off"><label class="check"><input type="checkbox" name="consent" required> '+t('J’accepte que l’équipe vérifie mon identité et mon droit d’accès aux factures.','I agree to the team verifying my identity and right to access invoices.')+'</label>':
+  email+(step==='activate'?input(t('Code fourni par l’équipe','Code from our team'),'code','','text','required autocomplete="one-time-code"')+password+
+   input(t('Confirmer le mot de passe','Confirm password'),'repeat','','password','required minlength="12" maxlength="72" autocomplete="new-password"')+'<p class="hint">'+t('Au moins 12 caractères.','At least 12 characters.')+'</p>':password);
+ show(({register:t('Créer un compte','Create account'),login:t('Mon compte','My account'),activate:t('Activer mon accès','Activate my account')})[step],form('client.'+step,body,({register:t('Demander mon accès','Request access'),activate:t('Activer','Activate'),login:t('Me connecter','Sign in')})[step])+
+  '<div class="actions">'+(step==='login'?btn(t('Créer un compte','Create account'),'clientGate','register')+btn(t('J’ai un code','I have a code'),'clientGate','activate'):btn(t('Déjà inscrit','Already registered'),'clientGate','login'))+'</div>'+
+  '<p class="hint">'+t('Après vérification, l’équipe vous remettra un code personnel. Pour un nouveau code ou un mot de passe oublié, contactez le comptoir.','After verification, our team will give you a personal code. Contact us for a new code or to reset a forgotten password.')+'</p>')
 }
 let statement=null;
 async function clientStatement(){

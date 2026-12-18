@@ -26,26 +26,28 @@ function mapSearchUrl(text){
  return 'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(text.trim())
 }
 function contactFields(c,online){
+ const t=catalogText;
  const at=savedAddress(c),auto=document.body.dataset.places==='1',required=online?'required ':'';
- const details=input('Nom ou entreprise','name',c.name,'text','required maxlength="100" autocomplete="name"')+
-   fields(input('Courriel','email',c.email,'email',required+'maxlength="150" autocomplete="email"')+
-   input('Téléphone (facultatif)','phone',c.phone,'tel','maxlength="24" autocomplete="tel"'));
- const guide=auto?'Votre recherche est transmise à Google. Choisissez une suggestion ou saisissez l’adresse manuellement. <a href="https://maps.google.com/help/terms_maps/" target="_blank" rel="noopener noreferrer">Conditions</a> · <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Confidentialité</a>':
+ const details=input(t('Nom ou entreprise','Name or company'),'name',c.name,'text','required maxlength="100" autocomplete="name"')+
+   fields(input(t('Courriel','Email'),'email',c.email,'email',required+'maxlength="150" autocomplete="email"')+
+   input(t('Téléphone (facultatif)','Phone (optional)'),'phone',c.phone,'tel','maxlength="24" autocomplete="tel"'));
+ const guide=catalogLocale==='en'?(auto?'Your search is sent to Google. Choose a suggestion or enter the address manually. <a href="https://maps.google.com/help/terms_maps/" target="_blank" rel="noopener noreferrer">Terms</a> · <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Privacy</a>':'Enter a street and open Google Maps. Copy the full address including the postal code, then paste it here to fill the fields.'):auto?'Votre recherche est transmise à Google. Choisissez une suggestion ou saisissez l’adresse manuellement. <a href="https://maps.google.com/help/terms_maps/" target="_blank" rel="noopener noreferrer">Conditions</a> · <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Confidentialité</a>':
    'Entrez une rue et ouvrez Google Maps. Copiez l’adresse complète avec le code postal, puis collez-la ici pour remplir les champs.';
- const lookup='<section class="addressLookup"><label for="addressSearch">Rechercher une adresse (facultatif)</label>'+
-   '<div class="addressTools"><input id="addressSearch" type="search" autocomplete="off" maxlength="240" aria-describedby="addressGuide" placeholder="Numéro, rue ou adresse complète" '+
+ const lookup='<section class="addressLookup"><label for="addressSearch">'+t('Rechercher une adresse (facultatif)','Look up an address (optional)')+'</label>'+
+   '<div class="addressTools"><input id="addressSearch" type="search" autocomplete="off" maxlength="240" aria-describedby="addressGuide" placeholder="'+t('Numéro, rue ou adresse complète','Street or full address')+'" '+
    (auto?'role="combobox" aria-autocomplete="list" aria-controls="addressOptions" aria-expanded="false"':'')+'>'+
-   '<a class="btn openMaps" target="_blank" rel="noopener noreferrer" aria-label="Rechercher dans Google Maps (nouvel onglet)" href="https://www.google.com/maps">'+icon('external-link',16)+'Google Maps</a></div>'+
-   '<div class="addressMatches" hidden><div id="addressOptions" role="listbox" aria-label="Suggestions d’adresse"></div><span class="mapsCredit" translate="no">Google Maps</span></div>'+
-   '<p class="hint" id="addressGuide">'+guide+'</p><button type="button" class="btn applyAddress" hidden>Remplir les champs</button>'+
+   '<a class="btn openMaps" target="_blank" rel="noopener noreferrer" aria-label="'+t('Rechercher dans Google Maps (nouvel onglet)','Search in Google Maps (new tab)')+'" href="https://www.google.com/maps">'+icon('external-link',16)+'Google Maps</a></div>'+
+   '<div class="addressMatches" hidden><div id="addressOptions" role="listbox" aria-label="'+t('Suggestions d’adresse','Address suggestions')+'"></div><span class="mapsCredit" translate="no">Google Maps</span></div>'+
+   '<p class="hint" id="addressGuide">'+guide+'</p><button type="button" class="btn applyAddress" hidden>'+t('Remplir les champs','Fill address fields')+'</button>'+
    '<p class="addressFeedback" role="status" aria-live="polite"></p></section>';
  return languageField(c,online)+details+lookup+fields(
-   input('Numéro et rue, appartement si applicable','street',at.street,'text',required+'autocomplete="street-address" maxlength="'+(online?90:200)+'"')+
-   input('Ville','city',at.city,'text',required+'autocomplete="address-level2" maxlength="50"')+
-   input('Province ou État','province',at.province,'text',required+'autocomplete="address-level1" maxlength="35"')+
-   input('Code postal','postal',at.postal,'text',required+'autocomplete="postal-code" maxlength="15" autocapitalize="characters"'))
+   input(t('Numéro et rue, appartement si applicable','Street number, street and unit if applicable'),'street',at.street,'text',required+'autocomplete="street-address" maxlength="'+(online?90:200)+'"')+
+   input(t('Ville','City'),'city',at.city,'text',required+'autocomplete="address-level2" maxlength="50"')+
+   input(t('Province ou État','Province or state'),'province',at.province,'text',required+'autocomplete="address-level1" maxlength="35"')+
+   input(t('Code postal','Postal code'),'postal',at.postal,'text',required+'autocomplete="postal-code" maxlength="15" autocapitalize="characters"'))
 }
 function bindAddressSearch(formEl){
+ const t=catalogText;
  const get=s=>$(s,formEl),find=get('#addressSearch'),link=get('.openMaps'),box=get('.addressMatches'),list=get('#addressOptions');
  const note=get('.addressFeedback'),applyBtn=get('.applyAddress'),entries=formEl.elements;
  const auto=find.hasAttribute('role');
@@ -61,21 +63,21 @@ function bindAddressSearch(formEl){
  function complete(parts){
    closeOptions();session='';
    if(!parts||addressNames.some(k=>typeof parts[k]!=='string'||parts[k].length>entries[k].maxLength)){
-     note.textContent='Adresse non reconnue. Remplissez les champs ci-dessous.';return
+     note.textContent=t('Adresse non reconnue. Remplissez les champs ci-dessous.','Unrecognized address. Complete the fields below.');return
    }
    for(const key of addressNames)entries[key].value=parts[key];
    find.value='';applyBtn.hidden=true;refreshLink();updateHandoff(formEl);
    const missing=addressNames.find(k=>!parts[k]);
-   note.textContent=missing?'Adresse partielle. Complétez les renseignements manquants.':'Adresse ajoutée. Vérifiez les champs et ajoutez le numéro d’appartement au besoin.';
+   note.textContent=missing?t('Adresse partielle. Complétez les renseignements manquants.','Partial address. Complete the missing fields.'):t('Adresse ajoutée. Vérifiez les champs et ajoutez le numéro d’appartement au besoin.','Check the address and add the unit number if applicable.');
    if(missing)entries[missing].focus()
  }
  const fallback=()=>{
    blocked=true;closeOptions();session='';
-   note.textContent='Suggestions indisponibles. Ouvrez Google Maps et collez l’adresse complète ici ou saisissez-la ci-dessous.'
+   note.textContent=t('Suggestions indisponibles. Ouvrez Google Maps et collez l’adresse complète ici ou saisissez-la ci-dessous.','Suggestions unavailable. Paste the full address from Google Maps or enter it below.')
  };
  async function choose(i){
    const item=items[i];if(!item)return;
-   closeOptions();const id=seq,token=session;session='';note.textContent='Lecture de l’adresse…';
+   closeOptions();const id=seq,token=session;session='';note.textContent=t('Lecture de l’adresse…','Reading address…');
    try{
      const reply=await call('places.details',{session:token,place:item.place,signature:item.signature});
      if(id===seq&&find.isConnected)complete(reply.result)
@@ -94,14 +96,14 @@ function bindAddressSearch(formEl){
      const {result}=await call('places.suggest',{query:text,session});
      if(id!==seq||!find.isConnected||document.activeElement!==find)return;
      items=result;
-     if(!items.length){note.textContent='Aucun résultat. Précisez la ville ou entrez l’adresse manuellement.';return}
+     if(!items.length){note.textContent=t('Aucun résultat. Précisez la ville ou entrez l’adresse manuellement.','No results. Add the city or enter the address manually.');return}
      items.forEach((item,i)=>{
        const option=document.createElement('div');option.id='addrOpt'+i;option.setAttribute('role','option');
        option.setAttribute('aria-selected','false');option.textContent=item.text;
        option.addEventListener('mousedown',e=>e.preventDefault());
        option.addEventListener('click',()=>choose(i));list.append(option)
      });
-     box.hidden=false;find.setAttribute('aria-expanded','true');note.textContent='Sélectionnez une adresse dans la liste.'
+     box.hidden=false;find.setAttribute('aria-expanded','true');note.textContent=t('Sélectionnez une adresse dans la liste.','Select an address from the list.')
    }catch{if(id===seq&&find.isConnected)fallback()}
  }
  function search(e){
@@ -110,11 +112,11 @@ function bindAddressSearch(formEl){
    applyBtn.hidden=!parts;
    if(parts){
      if(addressNames.every(k=>!entries[k].value.trim()))complete(parts);
-     else note.textContent='Vérifiez l’adresse, puis choisissez « Remplir les champs » pour remplacer les valeurs actuelles.';
+     else note.textContent=t('Vérifiez l’adresse, puis choisissez « Remplir les champs » pour remplacer les valeurs actuelles.','Check the address and select “Fill address fields” to replace the current values.');
      return
    }
    if(!text){session='';return}
-   if(e.inputType==='insertFromPaste')note.textContent='Pour le remplissage, incluez la rue, la ville, la province et le code postal.';
+   if(e.inputType==='insertFromPaste')note.textContent=t('Pour le remplissage, incluez la rue, la ville, la province et le code postal.','Include the street, city, province and postal code.');
    if(!auto||blocked||text.length<4||text.length>160||e.isComposing)return;
    const id=seq;timer=setTimeout(()=>suggest(text,id),360)
  }
@@ -143,8 +145,8 @@ function bindAddressSearch(formEl){
  formEl.addEventListener('submit',e=>{
    if(find.value.trim()&&(!applyBtn.hidden||!entries.street.value.trim())){
      e.preventDefault();e.stopPropagation();find.focus();
-     note.textContent=!applyBtn.hidden?'Choisissez « Remplir les champs » ou effacez la recherche pour conserver l’adresse actuelle.':
-       'Complétez les champs d’adresse ou effacez la recherche. Le texte de recherche ne fait pas partie de la fiche.'
+     note.textContent=!applyBtn.hidden?t('Choisissez « Remplir les champs » ou effacez la recherche pour conserver l’adresse actuelle.','Select “Fill address fields” or clear the search to keep the current address.'):
+       t('Complétez les champs d’adresse ou effacez la recherche. Le texte de recherche ne fait pas partie de la fiche.','Fill in the address fields or clear the search. The search text is not saved.')
    }
  });
  for(const key of addressNames)entries[key].addEventListener('input',e=>{

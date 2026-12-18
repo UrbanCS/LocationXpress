@@ -48,6 +48,7 @@ function apply(d){
  data=d;
  const stock=values(data.products);
  products=stock.filter(p=>!p.archivedAt);
+ prepareCatalog();
  archivedProducts=stock.filter(p=>p.archivedAt).sort((a,b)=>b.archivedAt-a.archivedAt);
  if(!admin)for(const id of selection)if(!data.products?.[id])selection.delete(id);
  jobs=values(data.jobs).reverse();customers=values(data.customers).sort(clientCompare);
@@ -69,7 +70,7 @@ async function save(action,input={},next=null,note='Enregistré'){
 }
 function show(title,body,wide=false){
  modal.className=wide?'wide':'';
- modal.innerHTML=`<div class="dialoghead"><h2>${esc(title)}</h2>${ib('Fermer','close','x')}</div><div class="dialogbody"><div role="alert" class="error"></div>${body}</div>`;
+ modal.innerHTML=`<div class="dialoghead"><h2>${esc(title)}</h2>${ib(catalogText('Fermer','Close'),'close','x')}</div><div class="dialogbody"><div role="alert" class="error"></div>${body}</div>`;
  protectControls(modal);if(!modal.open)modal.showModal();modal.scrollTop=0
 }
 function screen(k,f=''){page=k;filter=f;query='';category='';document.body.classList.remove('menu');render();window.scrollTo(0,0)}
@@ -512,9 +513,10 @@ function confirmBox(title,body,op,id,label='Confirmer'){
  show(title,'<p>'+esc(body)+'</p><div class="actions">'+primary(label,op,id,'check')+btn(!admin&&(data.job?.language==='en'||statement?.language==='en')?'Close':'Fermer','close')+'</div>')
 }
 function renderPublic(){
- const j=data.job,{t,cash}=clientFormats(j?.language==='en');
+ const j=data.job,{t,cash}=clientFormats((j?.language||catalogLocale)==='en');
  document.documentElement.lang=t('fr-CA','en-CA');
- app.innerHTML=`<div class="public"><div class="publichead"><div><a href="${demo?endpoint.split('?')[0]:root}" aria-label="${t('Retour au site','Back to site')}">${logo}</a><span>${esc(data.config.company)} · ${data.mode==='counter'?t('Location au comptoir','In-store rental'):data.mode==='production'?t('Location et vente','Rentals and sales'):t('Démonstration','Demo')}</span>${!demo&&!j?btn('Mon compte','myAccount','','user'):''}${j?btn(t('Imprimer','Print'),'print','','printer'):btn('Ma demande ('+selection.size+')','inquiry','','clipboard-list','primary')}</div></div><main id="catalog"></main></div>`;
+ if(bilingual)document.title=t('Catalogue d’équipement','Equipment catalogue')+' · LocationXpress';
+ app.innerHTML=`<div class="public"><div class="publichead"><div><a href="${demo?endpoint.split('?')[0]:root}" aria-label="${t('Retour au site','Back to site')}">${logo}</a><span>${esc(data.config.company)} · ${data.mode==='counter'?t('Location au comptoir','In-store rental'):data.mode==='production'?t('Location et vente','Rentals and sales'):t('Démonstration','Demo')}</span>${!demo&&!j?btn(t('Mon compte','My account'),'myAccount','','user'):''}${j?btn(t('Imprimer','Print'),'print','','printer'):btn(t('Ma demande (','My request (')+selection.size+')','inquiry','','clipboard-list','primary')}</div></div><main id="catalog"></main></div>`;
  const box=$('#catalog');
  if(j){
    const buttons=j.pending?`<a class="btn primary" href="${esc(j.pending.url)}">${t('Reprendre le paiement','Resume payment')}</a>${btn(t('Vérifier le paiement Square','Check Square payment'),'verify',j.id,'refresh-cw')}`:values(data.options).map(o=>btn(({day:t('Prolonger de 1 jour','Extend by 1 day'),half:t('Prolonger de 4 h','Extend by 4 hours'),balance:t('Payer le solde','Pay balance')})[o.kind]+' · '+cash(o.amount),'checkout',o.kind,'wallet',o.kind==='balance'?'primary':'')).join('');
@@ -523,15 +525,16 @@ function renderPublic(){
     '<div class="actions">'+buttons+'</div><p class="hint">'+(data.mode==='counter'?t('Paiement au comptoir. Contactez l’équipe pour prolonger la location.','Pay at the counter. Contact our team to extend your rental.'):data.disabled?t('Paiement indisponible. Communiquez avec le comptoir.','Payment unavailable. Please contact our team.'):data.mode==='production'?t('Paiement réel en CAD sur la page sécurisée de Square.','Real payment in CAD on Square’s secure checkout page.'):t(esc(data.square)+' · Aucun débit réel.','Test mode · No real charge.'))+'</p>'+documentBody(j));
    return
  }
- box.innerHTML=`<div class="intro"><div><h1>Équipement de location</h1><p>Choisissez vos outils et envoyez votre demande d’information.</p></div><label class="search">${icon('search')}<input id="catalogSearch" aria-label="Rechercher" placeholder="Rechercher un outil" value="${esc(query)}"></label></div>
- <div class="actions cats">${['',...new Set(products.map(p=>p.cat))].map(k=>btn(k||'Tout','cat',k,'',category===k?'dark':'')).join('')}</div><div class="cataloggrid"></div><p class="hint">${data.mode==='production'?'':'Les tarifs sont indicatifs. '}Aucune réservation en ligne.</p>`;cards()
+ box.innerHTML=`<div class="intro catalogIntro"><div><h1>${t('Équipement de location','Rental equipment')}</h1><p>${t('Choisissez vos outils et envoyez votre demande d’information.','Select equipment to request more information.')}</p></div><div class="catalogTools">${catalogLanguageControl()}<label class="search">${icon('search')}<input id="catalogSearch" aria-label="${t('Rechercher','Search')}" placeholder="${t('Rechercher un outil','Search equipment')}" value="${esc(query)}"></label></div></div>
+ <div class="actions cats notranslate" translate="no">${['',...new Set(products.map(p=>catalogProduct(p).cat))].map(k=>btn(k||t('Tout','All'),'cat',k,'',category===k?'dark':'')).join('')}</div><div class="cataloggrid notranslate" translate="no"></div><p class="hint">${data.mode==='production'?'':t('Les tarifs sont indicatifs. ','Rates are indicative. ')}${t('Aucune réservation en ligne.','Online booking is not available.')}</p>`;cards()
 }
 function cards(){catalogCards()}
 function inquiry(){
- if(!selection.size){toast('Sélectionnez au moins un équipement.');return}
- show('Demande d’information',form('inquiry','<p>'+[...selection].map(id=>esc(data.products[id].name)).join(' · ')+'</p><p class="hint">'+(demo?'Démo · Utilisez des coordonnées fictives. ':'')+'Aucune réservation ne sera créée.</p>'+
-  kindField('',false)+contactFields({},true)+scheduleInquiry()+
- '<label>Votre demande<textarea name="body" required maxlength="600"></textarea></label><label class="check"><input type="checkbox" name="watch"> M’aviser de la disponibilité</label><label class="check"><input type="checkbox" required name="consent"> J’accepte la création de ma fiche pour le suivi de cette demande.</label><input hidden name="website" autocomplete="off">','Envoyer la demande'),true);
+ const t=catalogText;
+ if(!selection.size){toast(t('Sélectionnez au moins un équipement.','Select at least one item.'));return}
+ show(t('Demande d’information','Request information'),form('inquiry','<p class="notranslate" translate="no">'+[...selection].map(id=>esc(catalogProduct(data.products[id]).name)).join(' · ')+'</p><p class="hint">'+(demo?'Démo · Utilisez des coordonnées fictives. ':'')+t('Aucune réservation ne sera créée.','This request does not reserve equipment.')+'</p>'+
+  kindField('',false)+contactFields({language:catalogLocale},true)+scheduleInquiry()+
+ '<label>'+t('Votre demande','Your request')+'<textarea name="body" required maxlength="600"></textarea></label><label class="check"><input type="checkbox" name="watch"> '+t('M’aviser de la disponibilité','Notify me when available')+'</label><label class="check"><input type="checkbox" required name="consent"> '+t('J’accepte la création de ma fiche pour le suivi de cette demande.','I agree to a customer record being created to follow up on this request.')+'</label><input hidden name="website" autocomplete="off">',t('Envoyer la demande','Submit request')),true);
  bindAddressSearch($('form',modal));updateHandoff($('form',modal))
 }
 function csv(type){
@@ -773,6 +776,7 @@ async function handle(op,arg,el){
  case 'import':show('Importer l’inventaire',form('import',
  '<p>'+(demo?'CSV de test · 100 Ko et 250 produits au total.':'CSV ou XLSX · 5 Mo et 2 000 lignes maximum.')+' La première feuille doit contenir Code, Nom, Catégorie, Quantité et Jour. Un code existant met à jour le produit.</p><p class="hint">Tarifs omis · demi-journée à 75 %, semaine à 4 journées, 28 jours à 12 journées. Le stock doit couvrir les engagements.</p>'+
  btn('Modèle CSV','export','modele','download')+input('Fichier','file','','file',demo?'accept=".csv" required':'accept=".xlsx,.csv" required'),'Importer le fichier'));break;
+ case 'catalogLanguage':chooseCatalogLanguage(arg);break;
  case 'cat':category=arg;renderPublic();break;
  case 'pick':modal.close();selection.has(+id)?selection.delete(+id):selection.add(+id);renderPublic();break;
  case 'inquiry':inquiry();break;

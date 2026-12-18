@@ -69,8 +69,64 @@ function archivedProduct(id){
     '<div class="actions">'+btn('Annuler','close')+primary('Restaurer','doRestore',id,'rotate-ccw')+'</div>':''))
 }
 const terms={day:'24 h',week:'7 jours',ten:'jour · 10 jours minimum'};
-const rentalOffer=p=>p.offer?'À partir de '+money(p.offer)+' / '+terms[p.term]:p.day?money(p.day)+' / jour':'Sur demande';
+let catalogLocale='fr',bilingual=false,watchLanguage;
+const catalogText=(fr,en)=>catalogLocale==='en'?en:fr;
+function catalogProduct(p){
+ if(!p?.fr||catalogLocale==='en')return p;
+ const {name,cat,details,source}=p.fr;
+ return {...p,name,cat,details,source}
+}
+function catalogLocaleFrom(url,lang){
+ const params=new URL(url).searchParams;
+ for(const value of [params.get('catalogLang'),params.get('lang'),lang]){
+  const code=value?.toLowerCase().split('-')[0];
+  if(code==='fr'||code==='en')return code
+ }
+ return 'fr'
+}
+function prepareCatalog(){
+ if(admin||demo||data.job||!products.some(p=>p.fr)){
+  watchLanguage?.disconnect();watchLanguage=null;bilingual=false;catalogLocale='fr';return
+ }
+ if(bilingual)return;
+ bilingual=true;
+ const root=document.documentElement;
+ catalogLocale=catalogLocaleFrom(location.href,root.lang);
+ // GPTranslate may change the page language after the asynchronous catalogue load.
+ watchLanguage=new MutationObserver(()=>{
+  const language=root.lang.toLowerCase().split('-')[0];
+  if(language!==catalogLocale)chooseCatalogLanguage(language,false)
+ });
+ watchLanguage.observe(root,{attributes:true,attributeFilter:['lang']})
+}
+function chooseCatalogLanguage(next,focus=true){
+ if(!bilingual||!['fr','en'].includes(next)||next===catalogLocale)return;
+ const filtered=category?products.filter(p=>catalogProduct(p).cat===category):[];
+ catalogLocale=next;
+ const choices=new Set(filtered.map(p=>catalogProduct(p).cat));
+ category=choices.size===1?[...choices][0]:'';
+ const url=new URL(location.href);
+ url.searchParams.set('catalogLang',next);
+ history.replaceState(history.state,'',url);
+ const openProduct=modal.open&&$('[data-catalog-product]',modal)?.dataset.catalogProduct;
+ renderPublic();
+ if(openProduct)productInfo(openProduct);
+ if(focus)$('#catalogLanguage [aria-pressed="true"]')?.focus({preventScroll:true})
+}
+function catalogLanguageControl(){
+ if(!bilingual)return '';
+ return '<div id="catalogLanguage" class="notranslate" translate="no" role="group" aria-label="Langue du catalogue / Catalogue language">'+
+  Object.entries(languageNames).map(([code,label])=>'<button type="button" lang="'+code+'" data-op="catalogLanguage" data-arg="'+code+'" aria-pressed="'+(code===catalogLocale)+'">'+label+'</button>').join('')+'</div>'
+}
+const rentalOffer=p=>{
+ if(catalogLocale==='en'){
+  const cash=n=>(n/100).toLocaleString('en-CA',{style:'currency',currency:'CAD'});
+  return p.offer?'From '+cash(p.offer)+' / '+({day:'24 h',week:'7 days',ten:'day · 10-day minimum'})[p.term]:p.day?cash(p.day)+' / day':'On request'
+ }
+ return p.offer?'À partir de '+money(p.offer)+' / '+terms[p.term]:p.day?money(p.day)+' / jour':'Sur demande'
+};
 function catalogAvailability(p){
+ if(catalogLocale==='en')return p.free>0?p.free+(p.free===1?' unit available':' units available'):'Availability on request';
  return p.free>0?(p.free===1?'1 unité disponible':p.free+' unités disponibles'):'Disponibilité sur demande'
 }
 function priceForPeriod(p,span){
@@ -107,22 +163,24 @@ document.addEventListener('input',e=>{
  if(e.target.name==='extraSearch')for(const x of $$('.extras .check',modal))x.hidden=!fold(x.textContent).includes(fold(e.target.value));
 });
 function sourceLink(p){
- return p.source?'<a class="loginlink" href="'+esc(p.source)+'" target="_blank" rel="noopener noreferrer">Fiche originale</a>':''
+ return p.source?'<a class="loginlink" href="'+esc(p.source)+'" target="_blank" rel="noopener noreferrer">'+catalogText('Fiche originale','Original listing')+'</a>':''
 }
 function catalogCards(){
- const matchesList=products.filter(p=>(!category||category===p.cat)&&(!query||matches(p.cat,p.sku,p.name,descriptionText(p.details))));
+ const t=catalogText;
+ const matchesList=products.filter(p=>(!category||category===catalogProduct(p).cat)&&
+  (!query||matches(p.cat,p.sku,p.name,descriptionText(p.details),p.fr?.name,p.fr?.cat,p.fr?.details))).map(catalogProduct);
  $('.cataloggrid').innerHTML=matchesList.map(p=>'<article class="card">'+
   '<button class="cardInfo" data-op="productInfo" data-arg="'+p.id+'">'+pic(p)+'<small>'+esc(p.cat)+'</small><h2>'+esc(p.name)+'</h2>'+
-  '<strong class="offer">'+esc(rentalOffer(p))+'</strong><span>'+catalogAvailability(p)+' · Voir la fiche</span></button>'+
-  (selection.has(p.id)?btn('Sélectionné · Retirer','pick',p.id,'check','chosen'):btn('Ajouter à ma demande','pick',p.id,'plus'))+'</article>').join('')||empty('Aucun équipement trouvé.')
+  '<strong class="offer">'+esc(rentalOffer(p))+'</strong><span>'+catalogAvailability(p)+t(' · Voir la fiche',' · View details')+'</span></button>'+
+  (selection.has(p.id)?btn(t('Sélectionné · Retirer','Selected · Remove'),'pick',p.id,'check','chosen'):btn(t('Ajouter à ma demande','Add to request'),'pick',p.id,'plus'))+'</article>').join('')||empty(t('Aucun équipement trouvé.','No equipment found.'))
 }
 function productInfo(id){
- const p=data.products[id];
- const extras=(p.accessories||[]).map(k=>data.products[k]).filter(Boolean);
- show(p.name,'<div class="modelIntro">'+pic(p)+'<div><p>'+esc(p.cat)+'</p><strong class="offer">'+esc(rentalOffer(p))+'</strong><p>'+catalogAvailability(p)+'</p><p>'+sourceLink(p)+'</p></div></div>'+
-  '<div class="actions">'+(selection.has(p.id)?btn('Retirer de ma demande','pick',p.id):primary('Ajouter à ma demande','pick',p.id))+'</div>'+
-  (extras.length?'<h3>Accessoires optionnels</h3>'+extras.map(x=>'<div class="extraRow">'+pic(x)+'<span>'+esc(x.name)+'<small>'+esc(rentalOffer(x))+'</small></span>'+btn(selection.has(x.id)?'Retirer':'Ajouter','extraPick',x.id+':'+id)+'</div>').join(''):'')+
-  descriptionHTML(p.details),true)
+ const p=catalogProduct(data.products[id]),t=catalogText;
+ const extras=(p.accessories||[]).map(k=>catalogProduct(data.products[k])).filter(Boolean);
+ show(p.name,'<div class="notranslate" translate="no" data-catalog-product="'+p.id+'"><div class="modelIntro">'+pic(p)+'<div><p>'+esc(p.cat)+'</p><strong class="offer">'+esc(rentalOffer(p))+'</strong><p>'+catalogAvailability(p)+'</p><p>'+sourceLink(p)+'</p></div></div>'+
+  '<div class="actions">'+(selection.has(p.id)?btn(t('Retirer de ma demande','Remove from request'),'pick',p.id):primary(t('Ajouter à ma demande','Add to request'),'pick',p.id))+'</div>'+
+  (extras.length?'<h3>'+t('Accessoires optionnels','Optional accessories')+'</h3>'+extras.map(x=>'<div class="extraRow">'+pic(x)+'<span>'+esc(x.name)+'<small>'+esc(rentalOffer(x))+'</small></span>'+btn(selection.has(x.id)?t('Retirer','Remove'):t('Ajouter','Add'),'extraPick',x.id+':'+id)+'</div>').join(''):'')+
+  descriptionHTML(p.details)+'</div>',true)
 }
 function orderExtras(f){
  const pids=readOrder().lines.map(l=>l.pid);

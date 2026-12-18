@@ -1,10 +1,18 @@
 # Vérification de la démo LocationXpress
 
-**18 décembre 2026 · Joomla · Version 2.1.6**
+**18 décembre 2026 · Joomla · Version 2.1.7**
 
 [Gestion](https://locationxpress.ca/gestion/) · [Démo sur invitation](https://locationxpress.ca/gestion/demo/) · [Accès du personnel](https://locationxpress.ca/administrator/index.php?option=com_locationxpress#acces) · [Catalogue public](https://locationxpress.ca/index.php?option=com_locationxpress) · [Paiements](https://locationxpress.ca/administrator/index.php?option=com_locationxpress#paiements)
 
 La démo est installée. Le compte Square du client n’est pas connecté. Les paiements et les SMS restent simulés. Les courriels et rappels sont activés pour les dossiers réels autorisés dans l’espace client. La démo sans compte reste entièrement simulée. Deux courriels de test ont été reçus dans Outlook. Aucun locataire contacté, aucun SMS envoyé et aucun débit effectué.
+
+## Contrôles de la version 2.1.7
+
+- 633 contrôles automatisés réussis, plus cinq PDF générés et relus. Les essais incluent la modification de la langue du document, le maintien du paramètre d’entreprise, l’isolement du relevé privé et le refus d’un import qui modifie le stock.
+- Les deux catalogues publics affichent par défaut les mêmes 194 titres français distincts. Les 194 titres changent en anglais dans chaque espace. Contrôle par HTTPS des textes, catégories et sources de chaque produit. Les champs commerciaux, photos, références et accessoires correspondent aux données de chaque espace avant intervention.
+- Les 193 paires de pages fournisseur accessibles ont des liens réciproques et des prix et durées cohérents. La description du ventilateur sur pied de 30 po a été traduite à partir du texte sauvegardé car les pages du fournisseur renvoyaient une erreur 404.
+- Dans le navigateur, contrôles des fiches détaillées, du filtre, de la recherche bilingue et de la conservation des produits sélectionnés dans la demande. Aucun formulaire soumis. Les changements de langue de Joomla ont été simulés en local. Le test avec GPTranslate reste à faire après installation et raccordement au gabarit public.
+- Les 56 fichiers déployés correspondent à l’archive. Sauvegardes SQL chiffrées vérifiées avant et après la publication dans les deux espaces.
 
 ## Contrôles de la version 2.1.6
 

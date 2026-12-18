@@ -12,7 +12,7 @@ function updateProduct(array &$s,array $p,int $id):int {
     if (!$id) $id=nextId($s['products']);
     else check(isset($s['products'][$id]),'Produit introuvable.');
     check(empty($s['products'][$id]['archivedAt']),'Équipement archivé. Restaurez la fiche avant de la modifier ou de réimporter ce code.');
-    $p+=array_intersect_key($s['products'][$id]??[],array_flip(['source','photo','term','offer','accessories','hidden']));
+    $p+=array_intersect_key($s['products'][$id]??[],array_flip(['source','photo','term','offer','accessories','hidden','fr']));
     // Only a reservation from the original sheet can create this association.
     // Editing a rental item can never turn it into a public product.
     if (isset($s['products'][$id]['reviewLine'])) {
@@ -241,6 +241,10 @@ function present(array $s,bool $admin,array $in,array $settings):array {
         if ($admin) $s['products'][$pid]=$p;
         elseif (inCatalog($p)) {
             $out['products'][$pid]=array_intersect_key($p,array_flip(['name','id','cat','details','pic','free','sku','photo','term','offer','source','day']));
+            if (isset($p['fr']) && empty($in['token'])) {
+                $out['products'][$pid]['fr']=array_intersect_key($p['fr'],array_flip(['name','cat','details','source']));
+                if (empty($p['fr']['source'])) unset($out['products'][$pid]['source']);
+            }
             $out['products'][$pid]['accessories']=array_values(array_filter($p['accessories']??[],fn($k)=>isset($s['products'][$k]) && inCatalog($s['products'][$k])));
         }
     }
