@@ -1,6 +1,13 @@
 <?php
 namespace LX;
 
+function catalogName(string $name):string {
+    // A source title also contains "Rent aTopcon" without a space.
+    $clean=trim(preg_replace('~^Rent\s+(?:(?:an?|the)\s+|a(?=Topcon\b))?~iu','',trim($name)));
+    check($clean!=='','Nom de fiche manquant.');
+    return $clean;
+}
+
 // Import only reviewed rental pages. Source prices are offers, not physical stock.
 function syncCatalog(array &$s,array $in,bool $commit):array {
     $rows=$in['rows']??[];
@@ -24,7 +31,7 @@ function syncCatalog(array &$s,array $in,bool $commit):array {
         check(in_array($term,['day','week','ten'],true) && is_int($r['cents']) && $r['cents']>0 && $r['cents']<=100000000,'Durée ou tarif incorrect.');
         $terms[$term]=1+($terms[$term]??0);
         if (isset($known[$url]))continue;
-        $p=product(['sku'=>'JCR-'.strtoupper(substr(hash('sha256',$url),0,10)),'name'=>field($r,'name',100,true),
+        $p=product(['sku'=>'JCR-'.strtoupper(substr(hash('sha256',$url),0,10)),'name'=>catalogName(field($r,'name',100,true)),
             'cat'=>field($r,'cat',60,true),'details'=>field($r,'details',30000,true),$term==='week'?'week':'day'=>$r['cents']/100]);
         updateProduct($s,$p+['source'=>$url,'photo'=>$img,'term'=>$term,'offer'=>$r['cents']],0);
         $add++;
@@ -43,8 +50,8 @@ function archiveProduct(array &$s,int $id,bool $archive):array {
     return compact('id','notice');
 }
 function saveProduct(array &$s,array $in,int $id):int {
-    $p=product($in);
     $old=$s['products'][$id]??[];
+    $p=product($in,isset($old['source']));
     if (isset($old['source'])) {
         $term=field($in,'term',8)?:$old['term'];
         check(in_array($term,['day','ten','week'],true),'Période de location invalide.');

@@ -7,7 +7,7 @@ const assert=require('node:assert/strict');
 const src=name=>readFileSync(join(__dirname,'../component/media',name+'.js'),'utf8');
 const helpers=src('app').split(/\r?\n/).filter(line=>/^const (values|fold)=/.test(line));
 const ctx=vm.createContext({URL,document:{addEventListener(){}},icon:()=>''});
-vm.runInContext([...helpers,src('accounts'),src('editor'),src('routes')].join('\n'),ctx);
+vm.runInContext([...helpers,src('accounts'),src('editor'),src('routes'),src('catalog'),src('app').match(/function rentalPrice\([\s\S]*?\n\}/)[0]].join('\n'),ctx);
 
 let n=0;
 function check(value,title){assert.ok(value,title);console.log(++n+' · '+title)}
@@ -32,3 +32,11 @@ const single=map(['12 rue A']);
 check(single.get('destination')==='12 rue A'&&!single.has('origin')&&!single.has('waypoints'),'origine laissée à Google Maps pour un seul arrêt');
 const tour=map(['A','B','C']);
 check(tour.get('waypoints')==='A|B'&&tour.get('destination')==='C','ordre des étapes de la tournée');
+const tool={term:'day',day:36500,half:0,week:0,month:0};
+const weekly={...tool,term:'week',day:0,week:40000};
+check(ctx.priceForPeriod(tool,4)===null && ctx.priceForPeriod(tool,6)===null,'absence de tarif horaire et demi-journée');
+check(ctx.priceForPeriod(tool,24)===36500 && ctx.priceForPeriod(tool,7*24)===7*36500,'prix exact des journées complètes');
+check(ctx.priceForPeriod(weekly,24)===null && ctx.priceForPeriod(weekly,168)===40000,'prix à la semaine uniquement');
+check(ctx.priceForPeriod({...tool,term:'ten'},216)===null && ctx.priceForPeriod({...tool,term:'ten'},240)===365000,'minimum de 10 jours');
+check(ctx.priceForPeriod({...tool,half:25000,week:140000,month:400000},168)===140000,'tarifs complets conservés');
+check(ctx.catalogAvailability({free:1})==='1 unité disponible' && !ctx.catalogAvailability({free:0}).includes('1 unité'),'affichage de la disponibilité');

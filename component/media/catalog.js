@@ -53,9 +53,33 @@ function archivedProduct(id){
 }
 const terms={day:'24 h',week:'7 jours',ten:'jour · 10 jours minimum'};
 const rentalOffer=p=>p.offer?'À partir de '+money(p.offer)+' / '+terms[p.term]:p.day?money(p.day)+' / jour':'Sur demande';
+function catalogAvailability(p){
+ return p.free>0?(p.free===1?'1 unité disponible':p.free+' unités disponibles'):'Disponibilité sur demande'
+}
+function priceForPeriod(p,span){
+ if(!(span>0)||p.term==='ten'&&span<240)return null;
+ const hours=span%24;
+ let days=Math.floor(span/24);
+ if(p.half&&p.day&&p.week&&p.month){
+  return rentalPrice(p,days+(hours>4?1:0),hours>0&&hours<=4?1:0)
+ }
+ if(hours!==0&&(hours!==4||!p.half))return null;
+ let amount=hours?p.half:0;
+ for(const [length,key] of [[28,'month'],[7,'week'],[1,'day']]){
+  if(!p[key])continue;
+  amount+=Math.floor(days/length)*p[key];
+  days%=length
+ }
+ return days||!amount?null:amount
+}
+function periodHint(p){
+ const labels=[[p.half,'4 h'],[p.day,'1 jour'],[p.week,'7 jours'],[p.month,'28 jours']];
+ const periods=labels.filter(([value])=>value>0).map(([,label])=>label).join(', ');
+ return 'Périodes tarifées · '+periods+(p.term==='ten'?' · minimum 10 jours':'')
+}
 function descriptionEditor(p){
  return (p.source?'<p>'+sourceLink(p)+' · '+esc(rentalOffer(p))+'</p>'+select('Durée du prix de départ','term',terms,p.term)+
-   '<p class="hint">Le tarif publié reprend la journée ou la semaine selon la durée. Indiquez les unités et les quatre tarifs avant toute location.</p>':'')+
+  '<p class="hint">Seules les durées tarifées sont proposées. Laissez à zéro les tarifs inconnus. Le prix publié de la journée ou de la semaine est obligatoire.</p>':'')+
   (!p.reviewLine?'<label class="check"><input name="hidden" type="checkbox" '+(p.hidden?'checked':'')+'> Garder hors catalogue public</label>':'')+
   editorMarkup()+
   '<details class="extras"><summary>Accessoires optionnels ('+(p.accessories||[]).filter(id=>!data.products[id]?.archivedAt).length+')</summary>'+
@@ -72,13 +96,13 @@ function catalogCards(){
  const matchesList=products.filter(p=>(!category||category===p.cat)&&(!query||matches(p.cat,p.sku,p.name,descriptionText(p.details))));
  $('.cataloggrid').innerHTML=matchesList.map(p=>'<article class="card">'+
   '<button class="cardInfo" data-op="productInfo" data-arg="'+p.id+'">'+pic(p)+'<small>'+esc(p.cat)+'</small><h2>'+esc(p.name)+'</h2>'+
-  '<strong class="offer">'+esc(rentalOffer(p))+'</strong><span>'+ (p.free?'Disponible':'Disponibilité sur demande')+' · Voir la fiche</span></button>'+
+  '<strong class="offer">'+esc(rentalOffer(p))+'</strong><span>'+catalogAvailability(p)+' · Voir la fiche</span></button>'+
   (selection.has(p.id)?btn('Sélectionné · Retirer','pick',p.id,'check','chosen'):btn('Ajouter à ma demande','pick',p.id,'plus'))+'</article>').join('')||empty('Aucun équipement trouvé.')
 }
 function productInfo(id){
  const p=data.products[id];
  const extras=(p.accessories||[]).map(k=>data.products[k]).filter(Boolean);
- show(p.name,'<div class="modelIntro">'+pic(p)+'<div><p>'+esc(p.cat)+'</p><strong class="offer">'+esc(rentalOffer(p))+'</strong><p>'+sourceLink(p)+'</p></div></div>'+
+ show(p.name,'<div class="modelIntro">'+pic(p)+'<div><p>'+esc(p.cat)+'</p><strong class="offer">'+esc(rentalOffer(p))+'</strong><p>'+catalogAvailability(p)+'</p><p>'+sourceLink(p)+'</p></div></div>'+
   '<div class="actions">'+(selection.has(p.id)?btn('Retirer de ma demande','pick',p.id):primary('Ajouter à ma demande','pick',p.id))+'</div>'+
   (extras.length?'<h3>Accessoires optionnels</h3>'+extras.map(x=>'<div class="extraRow">'+pic(x)+'<span>'+esc(x.name)+'<small>'+esc(rentalOffer(x))+'</small></span>'+btn(selection.has(x.id)?'Retirer':'Ajouter','extraPick',x.id+':'+id)+'</div>').join(''):'')+
   descriptionHTML(p.details),true)

@@ -398,7 +398,7 @@ function lead(id){
  '<div class="actions">'+(missing.length||archived.length?'':primary('Préparer une soumission','new','quote:'+c.id+':'+id))+btn('Voir la fiche','client',c.id)+(!r.handled?btn('Marquer comme traitée','handle',id):'')+'</div>')
 }
 function lineHTML(sale,pid='',qty=1){
- const options=Object.fromEntries([['','Sélectionner un outil'],...products.filter(p=>sale?p.saleStock:p.stock).map(p=>['p'+p.id,p.name+(p.reviewLine?' · '+p.sku+' · Hors catalogue':'')+' · '+money(sale?p.price:p.day)+(sale?'':' / j')])]);
+ const options=Object.fromEntries([['','Sélectionner un outil'],...products.filter(p=>sale?p.saleStock:p.stock).map(p=>['p'+p.id,p.name+(p.reviewLine?' · '+p.sku+' · Hors catalogue':'')+' · '+(sale?money(p.price):p.offer?rentalOffer(p):money(p.day)+' / j')])]);
  return `<div class="line">${select('Équipement','pid',options,pid?'p'+pid:'','required')}${input('Qté','qty',qty,'number','min=1 required')}${ib('Retirer','remove','x')}<small class="free"></small></div>`
 }
 function readOrder(){
@@ -417,7 +417,7 @@ function newJob(state,cid='',rid='',draft=null){
  ${state==='active'?'<p class="flowHint">La location démarre maintenant. Pour un départ futur, choisissez « Nouvelle réservation ».</p>':state==='booked'?'<p class="flowHint">Le matériel sera réservé pour la période choisie. Démarrez la location lors de la remise au client.</p>':''}
  ${choice}
  ${sale?'<p class="hint">La vente retire les articles du stock de vente. '+(data.mode==='production'?'Le client pourra payer avec son lien privé.':'Ce lien est réservé aux essais. Pour encaisser, activez Square en production avant de créer la vente.')+'</p>':fields(input('Début','start',start,'datetime-local','required')+input('Retour prévu','end',end,'datetime-local','required'))+
- '<div class="actions presets">'+[[4,'½ journée'],[24,'1 jour'],[168,'7 jours'],[672,'28 jours']].map(([n,t])=>btn(t,'length',n)).join('')+'</div>'}
+ '<div class="actions presets">'+[[4,'½ journée'],[24,'1 jour'],[168,'7 jours'],[240,'10 jours'],[672,'28 jours']].map(([n,t])=>btn(t,'length',n)).join('')+'</div>'}
  <div id="lines">${lines.map(l=>lineHTML(sale,l.pid,l.qty)).join('')}</div>
  ${btn('Ajouter un équipement','addLine','','plus','text')}<div id="orderExtras"></div><div id="estimate"></div>
  ${handoffFields(draft||r)}
@@ -435,19 +435,29 @@ function rentalPrice(p,days,half){
 async function estimate(){
  const n=++counter, o=readOrder(),sale=o.state==='sale';orderExtras($('form[data-task="create"]',modal));
  const span=(Date.parse(o.end+'Z')-Date.parse(o.start+'Z'))/3600000;
- const days=Math.floor(span/24)+(span%24>4?1:0), half=span%24>0&&span%24<=4?1:0;
- let net=0;
+ const form=$('form[data-task="create"]',modal),chosen=o.lines.map(l=>data.products[l.pid]).filter(Boolean);
+ const presets=$$('.presets button',form);
+ for(const b of presets){
+   const h=Number(b.dataset.arg);
+   b.hidden=(h===240&&!chosen.some(p=>p.term==='ten'))||chosen.some(p=>priceForPeriod(p,h)==null)
+ }
+ let net=0,missing=null;
  for(const l of o.lines){
    const p=data.products[l.pid];if(!p)continue;
-   net+=l.qty*(sale?p.price:rentalPrice(p,days,half))
+   const price=sale?p.price:priceForPeriod(p,span);
+   if(price==null){missing=p;break}
+   net+=l.qty*price
  }
- $('#estimate').textContent=!sale&&!(span>0)?'Vérifiez la période.':'Total estimé avec taxes · '+money(net+Math.round(net*data.config.tax/100));
+ const alert=!sale&&!(span>0)?'Vérifiez la période.':missing?'Durée sans tarif pour '+missing.name+'. '+periodHint(missing):'';
+ if(!sale)form.elements.end.setCustomValidity(alert);
+ $('#estimate').textContent=alert||'Total estimé avec taxes · '+money(net+Math.round(net*data.config.tax/100));
  try{
    const stock=sale?null:(await call('availability',{start:o.start,end:o.end})).stock;
    if(counter!==n||!$('#lines'))return;
    $$('.line',modal).forEach((l,i)=>{
       const {pid,qty}=o.lines[i], p=data.products[pid],count=sale?p?.saleStock:stock[pid];
-      const msg=$('.free',l); msg.textContent=p?count+' disponible(s)'+(sale?' à la vente':' pour cette période'):'';
+      const msg=$('.free',l);
+      msg.textContent=p?count+(count===1?' disponible':' disponibles')+(sale?' à la vente':' pour cette période'+(p.source?' · '+periodHint(p):'')):'';
       msg.classList.toggle('danger',count<qty)
    })
  }catch(e){if(counter===n&&$('#estimate'))$('#estimate').textContent=e.message}
@@ -734,7 +744,7 @@ async function handle(op,arg,el){
  case 'doInvoice':await save('invoice',{id},reopen);break;
  case 'return':{
    const j=job(id),hours=Math.max(0,Math.ceil((Math.floor(Date.now()/1000)-j.end)/3600)),fee=Math.round(j.lines.reduce((a,l)=>a+l.qty*l.day,0)*hours*j.percent/100);
-   confirmBox('Retour · L-'+id,'Retour maintenant. Retard estimé de '+hours+' h, frais avant taxes de '+money(fee)+'. Le solde non facturé sera facturé.','doReturn',id,'Confirmer le retour');break}
+   confirmBox('Retour · L-'+id,'Retour maintenant. Retard estimé de '+hours+' h, frais avant taxes de '+money(fee)+'. '+(hours&&j.lines.some(l=>!l.day)?'Aucuns frais automatiques pour les articles sans tarif journalier. ':'')+'Le solde non facturé sera facturé.','doReturn',id,'Confirmer le retour');break}
  case 'doReturn':await save('return',{id},reopen);break;
  case 'rotate':confirmBox('Nouveau lien privé','Le lien précédent cessera de fonctionner.','doRotate',id);break;
  case 'doRotate':await save('rotate',{id},reopen);break;

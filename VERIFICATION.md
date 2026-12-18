@@ -1,10 +1,17 @@
 # Vérification de la démo LocationXpress
 
-**17 décembre 2026 · Joomla · Version 2.1.1**
+**17 décembre 2026 · Joomla · Version 2.1.2**
 
 [Gestion](https://locationxpress.ca/gestion/) · [Démo sur invitation](https://locationxpress.ca/gestion/demo/) · [Accès du personnel](https://locationxpress.ca/administrator/index.php?option=com_locationxpress#acces) · [Catalogue public](https://locationxpress.ca/index.php?option=com_locationxpress) · [Paiements](https://locationxpress.ca/administrator/index.php?option=com_locationxpress#paiements)
 
 La démo est installée. Le compte Square du client n’est pas connecté. Les paiements et les SMS restent simulés. Les courriels et rappels sont activés pour les dossiers réels autorisés dans l’espace client. La démo sans compte reste entièrement simulée. Deux courriels de test ont été reçus dans Outlook. Aucun locataire contacté, aucun SMS envoyé et aucun débit effectué.
+
+## Contrôles de la version 2.1.2
+
+- Les 562 contrôles automatisés ont réussi, dont les 54 scénarios de `php -d disable_functions=mail dev/catalog-rate-tests.php` et les 20 contrôles de `node dev/interface-tests.cjs`. Trois factures PDF générées.
+- Essai sur une copie des 194 références. Pour chacune, le prix calculé correspond au tarif publié pour sa période. La réservation en double et la demi-journée sans tarif ont été refusées. Dans le navigateur, essais des tarifs à la journée, à la semaine et au minimum de dix jours, puis simulation locale d’une double réservation.
+- Les deux catalogues affichaient une unité disponible pour chacun des 194 équipements après publication. Les 192 préfixes de chaque catalogue ont été retirés. Tous les prix affichés sont inchangés. Deux fiches du catalogue principal avaient déjà leur unité et leur grille complète. Les six fiches archivées, les 243 contrats et les 1 180 lignes privées ont été préservés.
+- Les 51 fichiers installés correspondent à l’archive. Les sauvegardes chiffrées ont été vérifiées en SQL avant et après la mise à jour. Aucun dossier créé en production pour les essais.
 
 ## Contrôles de la version 2.1.1
 

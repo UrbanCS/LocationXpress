@@ -36,7 +36,10 @@ function paymentRequest(array &$s,array &$j,string $kind):array {
         check($j['state']==='active' && $j['end']>$s['now'],'Contactez le comptoir pour modifier ce contrat.');
         $until=$kind==='day'?after($j['end'],1):strtotime('+4 hours',$j['end']);
         reserve($s,$j,$until);
-        foreach($j['lines'] as $l) $net+=$l[$kind]*$l['qty'];
+        foreach($j['lines'] as $l) {
+            check($l[$kind]>0,'Tarif de prolongation manquant pour '.$l['name'].'.');
+            $net+=$l[$kind]*$l['qty'];
+        }
         $amount=gross($j,$j['net']+$net)-$j['total'];
     }
     check($amount>0,'Solde nul.');

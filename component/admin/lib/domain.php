@@ -33,7 +33,7 @@ function nextId(array $list):int {return $list?max(array_keys($list))+1:1;}
 function inCatalog(array $product):bool {
     return empty($product['archivedAt']) && empty($product['hidden']) && !isset($product['reviewLine']) && ($product['stock']>0 || !empty($product['source']));
 }
-function product(array $p):array {
+function product(array $p,bool $fromCatalog=false):array {
     $r=['sku'=>mb_strtoupper(field($p,'sku',40,true)),'name'=>field($p,'name',100,true),
         'cat'=>field($p,'cat',60,true),'details'=>field($p,'details',30000),
         'stock'=>countUnits($p['stock']??0),'service'=>countUnits($p['service']??0),
@@ -41,7 +41,9 @@ function product(array $p):array {
         'serviceNote'=>field($p,'serviceNote',240)];
     check($r['service']<=$r['stock'],'Trop d’unités en entretien.');
     foreach(['half','day','week','month','price'] as $f) $r[$f]=(int)round(number($p[$f]??0)*100);
-    check(!$r['stock'] || min($r['half'],$r['day'],$r['week'],$r['month'])>0,'Indiquez les quatre tarifs de location.');
+    // Only existing catalogue entries can use a partial rate sheet. saveProduct
+    // independently requires a positive price for the published duration.
+    check(!$r['stock'] || $fromCatalog || !partialRates($r),'Indiquez les quatre tarifs de location.');
     check(!$r['saleStock'] || $r['price']>0,'Prix de vente obligatoire.');
     return $r;
 }
@@ -117,7 +119,27 @@ function duration(int $from,int $to):array {
     $rest=$to-after($from,$days);
     return [$days+($rest>14400?1:0),$rest>0 && $rest<=14400?1:0];
 }
+function partialRates(array $p):bool {
+    return min($p['half'],$p['day'],$p['week'],$p['month'])===0;
+}
+// Only combine exact, priced periods. A missing price is never a zero-dollar
+// cap, a discount or an inferred rate. Full rate sheets keep their usual caps.
+function exactRate(array $p,int $days,int $halves):?int {
+    $amount=0;
+    foreach ([28=>'month',7=>'week',1=>'day'] as $length=>$field) {
+        if (!$p[$field])continue;
+        $amount+=intdiv($days,$length)*$p[$field];
+        $days%=$length;
+    }
+    if ($days || ($halves && !$p['half'])) return null;
+    return $amount+$halves*$p['half'];
+}
 function rate(array $l,int $days,int $halves):int {
+    if (partialRates($l)) {
+        $amount=exactRate($l,$days,$halves);
+        check($amount!==null && $amount>0,'Aucun tarif pour cette durée. Vérifiez la période de location.');
+        return $l['qty']*$amount;
+    }
     $cycles=intdiv($days,28); $rest=$days%28;
     $tail=($rest%7)*$l['day']+$halves*$l['half'];
     return $l['qty']*($cycles*$l['month']+min($l['month'],intdiv($rest,7)*$l['week']+min($l['week'],$tail)));
@@ -190,6 +212,13 @@ function addJob(array &$s,array $in,bool $sample=false,array $binding=['env'=>'s
         $p=$s['products'][$pid]; $qty=countUnits($item['qty']??0,1);
         check(empty($p['archivedAt']),'Équipement archivé. Choisissez un autre équipement ou restaurez la fiche.');
         if (!$sale && ($p['term']??'')==='ten') check($end>=after($start,10),'Minimum de 10 jours pour '.$p['name'].'.');
+        if (!$sale && partialRates($p)) {
+            [$days,$half]=duration($start,$end);
+            $until=after($start,$days);
+            if ($half)$until=strtotime('+4 hours',$until);
+            check($until===$end && exactRate($p,$days,$half)>0,
+                $p['name'].' · Durée sans tarif. Choisissez une période complète au tarif indiqué.');
+        }
         check($sale?$qty<=$p['saleStock']:$p['stock']>0,'Stock insuffisant pour '.$p['name']);
         if ($sale) $s['products'][$pid]['saleStock']-=$qty;
         $lines[$pid]=compact('pid','qty')+array_intersect_key($p,array_flip(['sku','name','cat','pic','half','day','week','month','price']));
@@ -236,7 +265,7 @@ function tick(array &$s):void {
             $j['reminders']++;
             $j['lastReminder']=$s['now']; notify($s,$id,($j['gateway']['env']??'')==='counter'?'Rappel de retour · confirmer ou demander le ramassage':'Rappel de retour · confirmer ou prolonger',true);
         }
-        $cycle=array_sum(array_map(fn($l)=>$l['month']*$l['qty'],$j['lines']));
+        $cycle=array_sum(array_map(fn($l)=>partialRates($l)?rate($l,28,0):$l['month']*$l['qty'],$j['lines']));
         for ($n=1;$n<=39 && after($j['start'],28*$n)<=min($j['end'],$s['now']);$n++) {
             $target=min($j['total'],gross($j,$cycle*$n));
             invoice($s,$j,$target-billed($j),"Facture périodique · cycle $n de 28 jours");
