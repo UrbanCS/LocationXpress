@@ -185,9 +185,11 @@ function run(string $dir,string $a,array $in,bool $admin,?int $time=null,array $
         $before=$s;
         $publicAccount=!$admin && str_starts_with($a,'account.');
         if ($publicAccount) {
-            check(in_array($a,['account.register','account.activate','account.login','account.logout','account.statement','account.pay','account.verify'],true),'Action inconnue.');
+            check(in_array($a,['account.register','account.resend','account.confirm','account.activate','account.login','account.logout','account.statement','account.pay','account.verify'],true),'Action inconnue.');
+            $settings['activationEnabled']=!empty($ctx['activationEnabled']);
+            $mail=null;
             try {
-                $result=accountAction($s,substr($a,8),$in,$settings,$tenant,$ctx['clientSession']??null);
+                $result=accountAction($s,substr($a,8),$in,$settings,$tenant,$ctx['clientSession']??null,$mail);
             } catch (\DomainException $e) {
                 if (($before['accountLimits']??[])!==($s['accountLimits']??[])) {
                     $before['accountLimits']=$s['accountLimits'];
@@ -197,6 +199,20 @@ function run(string $dir,string $a,array $in,bool $admin,?int $time=null,array $
             }
             if (!in_array($a,['account.pay','account.verify'],true)) {
                 if ($s!==$before) saveState($base,$tenant,$path,$s,$stored);
+                // Persist the hash before handing off the link. No automatic retry after
+                // an ambiguous delivery, and no secret in the public or management API.
+                if($mail!==null){
+                    $saved=$s;
+                    try{
+                        deliverAccountLink($s,$mail,$settings);
+                        $status='sent';
+                    }catch(\Throwable){
+                        $status='failed';
+                    }
+                    $s['accounts'][$mail['id']]['mailStatus']=$status;
+                    saveState($base,$tenant,$path,$s,$saved);
+                }
+                if(in_array($a,['account.register','account.resend'],true))return ['result'=>$result];
                 return ['result'=>$result+['version'=>$s['version']]];
             }
         }

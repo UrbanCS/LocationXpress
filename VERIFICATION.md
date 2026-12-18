@@ -1,10 +1,18 @@
 # Vérification de la démo LocationXpress
 
-**18 décembre 2026 · Joomla · Version 2.1.7**
+**18 décembre 2026 · Joomla · Version 2.1.8**
 
 [Gestion](https://locationxpress.ca/gestion/) · [Démo sur invitation](https://locationxpress.ca/gestion/demo/) · [Accès du personnel](https://locationxpress.ca/administrator/index.php?option=com_locationxpress#acces) · [Catalogue public](https://locationxpress.ca/index.php?option=com_locationxpress) · [Paiements](https://locationxpress.ca/administrator/index.php?option=com_locationxpress#paiements)
 
 La démo est installée. Le compte Square du client n’est pas connecté. Les paiements et les SMS restent simulés. Les courriels et rappels sont activés pour les dossiers réels autorisés dans l’espace client. La démo sans compte reste entièrement simulée. Deux courriels de test ont été reçus dans Outlook. Aucun locataire contacté, aucun SMS envoyé et aucun débit effectué.
+
+## Contrôles de la version 2.1.8
+
+- 663 contrôles automatisés réussis, dont 17 sur les liens d’activation et 154 sur le portail. Cinq PDF générés. Tests de courriels français et anglais en texte brut et HTML, de renvoi, de limitation des envois et d’échec du transport.
+- Le navigateur local a suivi le bouton du courriel fictif jusqu’à la création du mot de passe et à l’écran d’attente de validation. Les liens expirés, déjà utilisés, remplacés ou soumis à une autre entreprise ont été refusés. Les anciens codes restent utilisables.
+- Les tests HTTP ont confirmé le blocage des factures et des paiements avant validation. Seule la reconnexion après autorisation par le personnel habilité donne accès aux factures de la fiche choisie.
+- Installation Joomla vérifiée sur les 56 fichiers. Sauvegardes SQL chiffrées vérifiées avant et après la mise en ligne. Contrôle des menus en français et en anglais dans les deux catalogues.
+- Un seul envoi réel sur le catalogue principal. Réception confirmée dans Outlook. Inscription de test sans fiche associée et sans accès aux factures. Le lien réel est resté à la disposition du destinataire.
 
 ## Contrôles de la version 2.1.7
 

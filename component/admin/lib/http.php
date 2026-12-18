@@ -2,7 +2,7 @@
 namespace LX;
 require_once __DIR__.'/access.php';
 require_once __DIR__.'/places.php';
-const LX_VERSION='2.1.7';
+const LX_VERSION='2.1.8';
 
 function faviconLinks(string $root='/'):void {
     $base=htmlspecialchars($root.'media/com_locationxpress/',ENT_QUOTES);
@@ -88,6 +88,12 @@ function serve(string $dir,string $root,bool $admin,string $csrf,string $user,bo
             $a=field($in,'action',30,true);
             if (!$admin && str_starts_with($a,'account.')) {
                 check($area!=='demo','Les comptes clients sont disponibles sur le catalogue de l’entreprise.');
+                // Account security messages are distinct from marketing and rental notices.
+                // No request field may supply their destination host or enable live mail locally.
+                if(defined('_JEXEC') && $area==='joomla' && in_array($a,['account.register','account.resend'],true)){
+                    check(in_array(rtrim($site,'/'),[DELIVERY_ORIGIN,'https://www.locationxpress.ca'],true),'Utilisez le catalogue sécurisé de LocationXpress.');
+                    $ctx['activationEnabled']=true;
+                }
                 $cookieName=accountCookie(tenantKey($storage));
                 $ctx['clientSession']=$_COOKIE[$cookieName]??null;
             }

@@ -151,7 +151,7 @@ const input=(label,name,v='',type='text',attr='')=>`<label>${label}<input type="
 const select=(label,name,opts,v,attr='')=>`<label>${label}<select name="${name}" ${attr}>${Object.entries(opts).map(([k,t])=>`<option value="${esc(k)}" ${String(v)===k?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`;
 const choices=(a,fn)=>Object.fromEntries(a.map(p=>[p.id,fn(p)]));
 const amount=(label,name,v,step='0.01')=>input(label,name,v,'number','min="0" required step="'+step+'"');
-const form=(task,body,label='Enregistrer',id='')=>`<form data-task="${task}" data-id="${id}">${body}<div class="actions"><button class="btn primary" type="submit">${icon('check',17)}${esc(label)}</button>${btn('Annuler',task==='settings'?'resetSettings':task==='newCustomer'?'resumeOrder':'close')}</div></form>`;
+const form=(task,body,label='Enregistrer',id='')=>`<form data-task="${task}" data-id="${id}">${body}<div class="actions"><button class="btn primary" type="submit">${icon('check',17)}${esc(label)}</button>${btn(catalogText('Annuler','Cancel'),task==='settings'?'resetSettings':task==='newCustomer'?'resumeOrder':'close')}</div></form>`;
 const fields=body=>'<div class="fields">'+body+'</div>';
 const toolbar=(title,b='')=>`<div class="toolbar"><h2>${esc(title)}</h2><div class="actions">${b}</div></div>`;
 const primary=(l,o,a='',i='plus')=>btn(l,o,a,i,'primary');
@@ -643,7 +643,7 @@ async function handle(op,arg,el){
  case 'disableClient':await save('account.disable',{id},registrations);break;
  case 'myAccount':await clientStatement();break;
  case 'clientGate':clientGate(id);break;
- case 'clientLogout':await call('account.logout');statement=null;modal.close();toast('Déconnexion réussie');break;
+ case 'clientLogout':await call('account.logout');statement=null;modal.close();toast(catalogText('Déconnexion réussie','Signed out'));break;
  case 'clientInvoice':await openInvoice(statementItem(id),key,true);break;
  case 'payInvoice':confirmInvoice(id);break;
  case 'checkInvoice':case 'doPayInvoice':await payInvoice(id,op==='checkInvoice');break;
@@ -833,11 +833,13 @@ document.addEventListener('submit',async e=>{
    if(a==='unsubscribe'){await unsubscribe(f);return}
    if(a==='crm.group'){obj.members=new FormData(f).getAll('members').map(Number);await save(a,{...obj,id},groupDialog);return}
    if(a==='account.approve'){
-    await save(a,{...obj,id,newClient:obj.cid==='new',cid:obj.cid==='new'?0:Number(obj.cid.slice(1))},r=>show('Activation du compte client',
+    await save(a,{...obj,id,newClient:obj.cid==='new',cid:obj.cid==='new'?0:Number(obj.cid.slice(1))},r=>r.approved?
+      show('Accès aux factures validé','<p>Le client pourra ouvrir son état de compte et ses factures à sa prochaine connexion avec son mot de passe.</p>'+btn('Terminé','registrations')):
+      show('Activation du compte client',
       '<p>Remettez ce code en privé. Le client ouvre le catalogue de cette entreprise puis Mon compte → J’ai un code. Le code expire dans 24 heures.</p>'+
       input('Catalogue', 'catalogLink',location.origin+publicURL,'text','readonly')+input('Code à usage unique','code',r.code,'text','readonly autocomplete="off"')+btn('Terminé','registrations')));return
    }
-   if(a?.startsWith('client.')){await clientLogin(a,obj);return}
+   if(a?.startsWith('client.')){await clientLogin(a,obj,f);return}
    if(a==='proof.add'){
      const [number,leg]=id.split(':'),image=f.elements.photo.ready;
      if(!image)throw Error('Attendez l’aperçu de la photo avant de confirmer.');
@@ -918,6 +920,11 @@ document.addEventListener('submit',async e=>{
 });
 async function init(){
  try{
+  // Strip the fragment before loading the catalogue. Only a submitted password
+  // form can use the secret, so mail scanners and link previews cannot activate it.
+  const activation=!admin&&!demo&&location.hash.startsWith('#activer/');
+  const secret=activation?location.hash.slice('#activer/'.length):'';
+  if(activation)history.replaceState(null,'',location.pathname+location.search);
   const returned=!admin&&new URLSearchParams(location.search).get('lx')==='return';
   if(returned){
     const target=sessionStorage.getItem(returnKey)||'';
@@ -936,6 +943,11 @@ async function init(){
   if(manage)page='settings';
   if(oauth)page='settings';
   const r=await call('read');apply(r.data);render();
+  if(activation){
+    if(/^[a-f0-9]{64}$/.test(secret))clientGate('confirm',secret);
+    else clientGate('resend');
+    return
+  }
   if(manage&&data.payments)await accounts();
   if(admin&&area==='joomla'&&data.payments&&location.hash==='#catalogue')await catalogFile();
   if(privateCount&&(data.payments||data.reviewAccess||staff&&company&&allowed('rentals')))await openReview(staff?'':location.hash.split('/')[1]);

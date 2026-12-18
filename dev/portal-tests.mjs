@@ -13,7 +13,7 @@ const host='127.0.0.1',socket=createServer();
 socket.listen(0,host);await once(socket,'listening');
 const address=host+':'+socket.address().port;socket.close();
 const folder=mkdtempSync(join(tmpdir(),'lx-portal-'));
-const php=spawn(process.argv[2]||'php',['-S',address,'dev/router.php'],{
+const php=spawn(process.argv[2]||'php',['-d','disable_functions=mail','-S',address,'dev/router.php'],{
  cwd:fileURLToPath(new URL('..',import.meta.url)),windowsHide:true,env:{...process.env,LX_PREVIEW_DATA:folder}
 });
 let count=0;
@@ -364,6 +364,42 @@ try{
   ok(!(await statement()).signedIn && (await cust.api(front,'account.login',login)).status===200,'déconnexion et reconnexion du client');
   await update('account.disable',{id});
   ok(!(await statement()).signedIn,'désactivation immédiate du compte client');
+  // Local transport only. Exercise the public session and the management approval separately.
+  writeFileSync(join(folder,'settings.php'),`<?php return ['activationMailer'=>static function($to,$subject,$body,$headers){
+    if(!str_ends_with($to,'@example.invalid'))throw new RuntimeException();
+    file_put_contents(__DIR__.'/activation.txt',$body);return true;
+  }];`);
+  const newcomer=visitor(),info={...signup,email:'link@example.invalid',language:'fr'};
+  await newcomer.req(front);
+  const registration=await newcomer.api(front,'account.register',info);
+  ok(registration.result?.automatic && !registration.result.version,'inscription par lien, réponse publique neutre');
+  const parts=[...readFileSync(join(folder,'activation.txt'),'utf8').matchAll(/Content-Transfer-Encoding: base64\r\n\r\n([a-zA-Z0-9+/=\s]+)/g)]
+      .map(m=>Buffer.from(m[1],'base64').toString('utf8'));
+  const key=/#activer\/([a-f0-9]{64})/.exec(parts[0])?.[1];
+  ok(key && parts[1].includes('Activer mon compte</a>') && parts[1].includes(key) && !registration.text.includes(key),'lien français en texte et HTML, secret absent de la réponse');
+  const beforeApproval=await get(),request=Object.values(beforeApproval.registrations).find(r=>r.email===info.email);
+  const approval={...data,id:request.id},credentials={email:info.email,...pass},confirm={...credentials,code:key};
+  ok(request.state==='unverified' && request.mailStatus==='sent' && !request.confirmation && !request.cid &&
+    !JSON.stringify(beforeApproval).includes(key),'statut visible pour l’équipe sans divulguer le lien ni lier de fiche');
+  ok((await update('account.approve',approval)).status===422 && (await newcomer.api(front,'account.login',credentials)).status===422,'approbation et connexion interdites avant la confirmation');
+  await newcomer.req(front+'?catalogLang=fr');
+  ok((await newcomer.api(front,'account.confirm',{...confirm,repeat:'x'})).status===422 &&
+    (await newcomer.api(front,'account.confirm',{...confirm,email:signup.email})).status===422,'mot de passe non confirmé et autre courriel refusés');
+  const activated=await newcomer.api(front,'account.confirm',{...confirm,cid:j.cid,verified:true});
+  ok(activated.status===200 && !activated.result.session && (await newcomer.api(front,'account.confirm',confirm)).status===422,'confirmation unique par POST après simple ouverture de la page');
+  const account=async()=>(await newcomer.api(front,'account.statement')).result;
+  const waiting=await account();
+  ok(waiting.signedIn && waiting.awaitingApproval && !waiting.name && !waiting.cid && !waiting.entries,'compte connecté sans accès au dossier');
+  ok((await newcomer.api(front,'account.pay',payment)).status===422 && (await newcomer.api(front,'account.verify',payment)).status===422 &&
+     (await newcomer.api(front,'account.approve',approval)).status===422,'paiement, vérification et auto-approbation refusés');
+  await newcomer.api(front,'account.logout');
+  ok((await newcomer.api(front,'account.login',credentials)).status===200 && (await account()).awaitingApproval,'reconnexion en attente de validation');
+  ok((await update('account.approve',{...approval,verified:false})).status===422,'vérification explicite obligatoire même après confirmation');
+  const accepted=await update('account.approve',approval);
+  ok(accepted.result.approved && !accepted.result.code && !(await account()).signedIn,'validation interne sans autre code et révocation de la première session');
+  ok((await newcomer.api(front,'account.login',credentials)).status===200 && (await account()).entries.some(e=>e.id===j.id),'facture visible après validation et nouvelle connexion');
+  await update('account.disable',{id:request.id});
+  ok(!(await account()).signedIn,'désactivation du compte confirmé');
  }
 }finally{
  if(php.exitCode===null && php.pid){php.kill();await once(php,'exit')}

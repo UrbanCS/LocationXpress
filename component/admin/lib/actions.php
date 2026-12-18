@@ -256,7 +256,7 @@ function present(array $s,bool $admin,array $in,array $settings):array {
         $out['drivers']=$settings['drivers']??[];
         if (!array_diff(['billing','customers','links'],$rights)) {
             foreach ($s['accounts']??[] as $id=>$a) $out['registrations'][$id]=array_intersect_key($a,
-                array_flip(['id','name','email','kind','phone','language','state','at','cid','until']));
+                array_flip(['id','name','email','kind','phone','language','state','at','cid','until','confirmedAt','mailStatus']));
         }
         $out['payments']=$gateway?->info();
         if (!in_array('audit',$rights,true)) unset($s['events']);

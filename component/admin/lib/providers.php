@@ -35,8 +35,8 @@ function transmit(array $cfg,string $channel,string $to,string $subject,string $
             $headers['From']='LocationXpress <'.$cfg['mail_from'].'>';
         }
         $mailer=$cfg['mailer']??'mail';
-        if (!empty($cfg['brand']['logo'])) {
-            [$headers['Content-Type'],$message]=brandedMessage($body,$cfg['brand']['company'],$cfg['brand']['logo'],$language);
+        if (!empty($cfg['brand']['logo']) || !empty($cfg['activation'])) {
+            [$headers['Content-Type'],$message]=brandedMessage($body,$cfg['brand']['company'],$cfg['brand']['logo']??'',$language,!empty($cfg['activation']));
             unset($headers['Content-Transfer-Encoding']);
         } else $message=quoted_printable_encode(str_replace("\n","\r\n",str_replace("\r",'',$body)));
         check($mailer($to,mb_encode_mimeheader($subject,'UTF-8','B'),$message,$headers),'Courriel non transmis.');
