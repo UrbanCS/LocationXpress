@@ -426,3 +426,47 @@ img.pic.livePic{object-fit:contain;background:none;mix-blend-mode:normal}
  .modelIntro .pic{width:min(200px,100%)}
 }
 @media print{.reserveItem{break-inside:avoid}}
+
+/* Recherche de la fiche dans les formulaires de contrat. */
+.customerPicker{margin:14px 0}
+.customerPicker .clientpick{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto}
+.customerPicker .clientpick label{min-width:0}
+.customerPicker small:empty{display:none}
+.productEditor{margin:14px 0}
+.editorFrame{margin:6px 0;border:1px solid #bdcbd9;border-radius:10px;overflow:hidden}
+.editorFrame:focus-within{border-color:#5384b6;box-shadow:0 0 0 2px #d9edff}
+.editBar,.linkPanel{padding:8px;background:#f4f7fa;border-bottom:1px solid var(--line)}
+.editBar{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.editBar button,.editBar select,.editBar input,.linkPanel button{font:600 13px Inter,Arial,sans-serif;border-radius:6px;padding:7px 9px;min-height:34px;min-width:32px;width:auto;border:1px solid transparent}
+.editBar select,.editBar input,.linkPanel button{border-color:#cbd3dd;background:white}
+.editBar input{padding:2px;width:38px;cursor:pointer}
+.editBar button:hover,.linkPanel button:hover{background:#e0e9f4}
+.editBar button[aria-pressed=true],.linkPanel [data-edit=apply]{color:white;background:#213b5d}
+.editBar [data-edit=link],.editBar [data-edit=preview]{color:#164f8c;background:#e4edf9}
+.editBar [data-edit=preview]{margin-left:auto}
+.editBar [data-edit=undo],.editBar [data-edit=redo]{font-size:18px;padding:3px}
+.linkPanel small{color:#ad271d;margin-top:6px}
+#productText.ql-container,.productPreview{font:15px/1.6 Inter,Arial,sans-serif;min-height:270px;height:auto;overflow:auto;resize:vertical}
+#productText .ql-editor{padding:16px;min-height:270px;max-height:55vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+#productText .ql-editor h2,.richText h2{font-size:1.32em}
+#productText .ql-editor h3,.richText h3{font-size:1.13em}
+#productText .ql-editor.ql-blank:before{font-style:normal;color:#586478}
+#productText .ql-editor a,.richText a{color:#145caa;text-decoration:underline;text-underline-offset:2px}
+.productPreview{padding:16px;max-height:55vh}
+.richText p,.richText li{white-space:pre-wrap}
+@media(max-width:680px){
+ .customerPicker .clientpick{grid-template-columns:minmax(0,1fr) auto}
+ .customerPicker .clientpick label:first-child,.customerPicker .clientpick label:last-child{grid-column:1/-1}
+ .editBar button,.editBar select{min-height:38px}
+ .linkPanel .fields{grid-template-columns:1fr}
+}
+
+
+.mailChoices,.mailPreview{margin:12px 0;border:1px solid var(--line);border-radius:10px;padding:14px;background:#f7f9fc;overflow-wrap:anywhere}
+.mailChoices legend,.mailChoices summary{font-weight:650}
+.mailChoices summary{cursor:pointer}
+.mailList,fieldset.mailChoices{overflow:auto;max-height:190px}
+.mailList{padding:8px 0}
+.mailPreview small{margin-top:10px}
+form[data-task="mailConfirm"] label.check{margin-top:14px}
+.productEditor .editBar button:disabled{cursor:default;opacity:.55}

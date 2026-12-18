@@ -1,10 +1,19 @@
 # Vérification de la démo LocationXpress
 
-**17 décembre 2026 · Joomla · Version 2.0.0**
+**17 décembre 2026 · Joomla · Version 2.1.0**
 
 [Gestion](https://locationxpress.ca/gestion/) · [Démo sur invitation](https://locationxpress.ca/gestion/demo/) · [Accès du personnel](https://locationxpress.ca/administrator/index.php?option=com_locationxpress#acces) · [Catalogue public](https://locationxpress.ca/index.php?option=com_locationxpress) · [Paiements](https://locationxpress.ca/administrator/index.php?option=com_locationxpress#paiements)
 
 La démo est installée. Le compte Square du client n’est pas connecté. Les paiements et les SMS restent simulés. Les courriels et rappels sont activés pour les dossiers réels autorisés dans l’espace client. La démo sans compte reste entièrement simulée. Deux courriels de test ont été reçus dans Outlook. Aucun locataire contacté, aucun SMS envoyé et aucun débit effectué.
+
+## Contrôles de la version 2.1.0
+
+- Installation Joomla réussie. Les 51 fichiers correspondent à l’archive vérifiée. Sauvegardes chiffrées et tests de restauration SQL avant et après la mise à jour. Les deux espaces conservent 243 contrats au total, 194 produits publics chacun et les 1 180 lignes privées de J. Connelly.
+- Sur le site, contrôles en lecture seule du tri dans **Nouvelle location** et **Nouvelle réservation**, de la boîte de dialogue **Hyperlien**, de l’aperçu, des filtres de tournée, de la création de groupe et du nombre de fiches dans chaque catalogue. Les vérifications des courriels ont été effectuées uniquement en local.
+
+- `node dev/interface-tests.cjs` vérifie le tri français, les homonymes, la recherche, les destinations de liens, la mise en forme, les anciennes descriptions et les paramètres des itinéraires.
+- `php -d disable_functions=mail dev/mailing-tests.php` vérifie les droits par entreprise, la simulation, la confirmation, les doublons, le retrait du consentement, le désabonnement, les lots et les échecs avec un service de courriel fictif.
+- Vérification dans le navigateur en local sur deux formulaires de réservation et de location. Enregistrement d’une description avec lien et contrôle de son rendu dans le catalogue. Simulation sur deux groupes qui se recoupent et vérification des statuts dans Communications. Aucun courriel réel envoyé pour ces essais.
 
 ## Contrôles de la version 2.0.0
 
@@ -97,4 +106,4 @@ La démo est installée. Le compte Square du client n’est pas connecté. Les p
 
 Les commandes `php dev/tests.php`, `php dev/square-tests.php`, `php dev/square-tests.php --company`, `node dev/portal-tests.mjs`, `php dev/channel-tests.php`, `php dev/storage-tests.php` et `php dev/finance-tests.php` exécutent respectivement 59, 53, 54, 127, 37, 74 et 16 contrôles (420 au total) sur des données temporaires. La suite du portail lance un serveur local et teste notamment la connexion, la révocation, la protection des formulaires et les données fictives de la démo. Les appels à Square, au transport de courriel et à Twilio sont simulés dans ces suites. Les essais incluent la signature des notifications, le refus d’un montant différent, une notification en double, les délais de paiement et l’isolement des contrats de démonstration.
 
-Le portail client affiche les factures de la fiche validée. Un lien individuel reste limité à son dossier. Les groupes CRM préparent les destinataires consentants. Les campagnes automatiques, la synchronisation comptable, la télémétrie Geotab et les paiements Clover sont hors de cette livraison.
+Le portail client affiche les factures de la fiche validée. Un lien individuel reste limité à son dossier. Les courriels de groupe nécessitent une confirmation manuelle. Les campagnes automatiques, la synchronisation comptable, la télémétrie Geotab et les paiements Clover sont hors de cette livraison.

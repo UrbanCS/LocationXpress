@@ -12,6 +12,15 @@ function runDemo(array &$session,string $a,array $in,bool $admin,int $now):array
     }
     $s=$session['demo']??seed($now);
     $s['now']=$now;
+    if(str_starts_with($a,'mail.')){
+        check($admin && in_array($a,['mail.preview','mail.send'],true) && empty($in['real']),'Simulation uniquement.');
+        check((int)($in['version']??0)===$s['version'],'Actualisez les groupes.');
+        if($a==='mail.preview')return ['result'=>mailingDraft($s,$in,[])];
+        $id=stageMailing($s,$in,[],'Démo');
+        check(strlen(serialize($s))<1000000,'Espace de démonstration plein.');
+        $session['demo']=$s;
+        return ['result'=>compact('id'),'data'=>present($s,true,[],['drivers'=>['alex'=>'Alex','sam'=>'Sam']])];
+    }
     $readonly=in_array($a,['read','availability','verify'],true);
     if ($admin && !$readonly) check((int)($in['version']??0)===$s['version'],'Données modifiées. Actualisez la page.');
     tick($s);

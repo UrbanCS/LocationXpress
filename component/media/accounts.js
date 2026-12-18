@@ -13,7 +13,7 @@ function groupDialog(){
   '<p class="hint">Les catégories de compte se mettent à jour à partir des fiches clients. Créez un groupe personnalisé pour sélectionner ses membres.</p>'+
   Object.entries(partyKinds).map(([k,n])=>btn(n+' ('+customers.filter(c=>(c.kind||'other')===k).length+')','kindList',k)).join(' ')+
   '<h3>Groupes personnalisés</h3>'+ (list.map(g=>'<div class="extraRow"><span><b>'+esc(g.name)+'</b><small>'+g.members.length+' membres · '+(g.mailing?'Groupe d’envoi':'Groupe CRM')+'</small></span>'+
-   btn('Modifier','editGroup',g.id)+(g.mailing?btn('Destinataires','recipients',g.id):'')+'</div>').join('')||empty()))
+   btn('Modifier','editGroup',g.id)+(g.mailing?btn('Destinataires','recipients',g.id)+(canMail()?primary('Rédiger un courriel','compose',g.id,'mail'):''):'')+'</div>').join('')||empty()))
 }
 function editGroup(id){
  const g=data.groups?.[id]||{members:[]};
@@ -99,3 +99,49 @@ async function payInvoice(id,verify){
   await clientStatement()
  }finally{busy=false}
 }
+
+const frenchNames=new Intl.Collator('fr-CA',{sensitivity:'base',numeric:true});
+function clientCompare(a,b){
+ return frenchNames.compare(a.name.trim(),b.name.trim())||a.id-b.id
+}
+function matchingClients(list,term){
+ const search=fold(term).trim().split(/\s+/);
+ return list.filter(c=>{
+  const phone=c.phone||'',text=fold(c.name+' '+(c.email||'')+' '+phone);
+  return search.every(x=>text.includes(x)||(/^[\d+().-]*\d[\d+().-]*$/.test(x)&&phone.replace(/\D/g,'').includes(x.replace(/\D/g,''))))
+ })
+}
+function clientOptions(list,extra){
+ const opts={'':'Choisir un client'};
+ if(extra)opts.new='Nouvelle fiche client';
+ for(const c of list)opts['c'+c.id]=c.name+' · '+data.types[c.type]+' · nº '+c.id;
+ return opts
+}
+function customerPicker(cid='',reviewMode=false){
+ const extra=reviewMode&&allowed('customers');
+ return '<div class="customerPicker" data-extra="'+Number(extra)+'"><div class="clientpick">'+
+  '<label>Rechercher un client<input class="findCustomer" type="search" placeholder="Nom, courriel ou téléphone" autocomplete="off" aria-controls="clientChoice"></label>'+
+  select('Client','cid',clientOptions(customers,extra),cid?'c'+cid:'','id="clientChoice" required')+
+  (!reviewMode&&allowed('customers')?btn('Nouveau','newCustomer','','user-plus'):'')+
+  '</div><small role="status" aria-live="polite"></small></div>'
+}
+function pickCustomer(field){
+ field.dispatchEvent(new Event('input',{bubbles:true}));
+ field.dispatchEvent(new Event('change',{bubbles:true}))
+}
+document.addEventListener('input',e=>{
+ if(!e.target.matches('.findCustomer'))return;
+ const box=e.target.closest('.customerPicker'),field=$('select',box),prev=field.value;
+ const list=matchingClients(customers,e.target.value),opts=clientOptions(list,box.dataset.extra==='1');
+ if(e.target.value.trim())opts['']=list.length?'Choisir parmi les résultats':'Aucun client trouvé';
+ field.replaceChildren(...Object.entries(opts).map(([id,text])=>new Option(text,id,false,id===prev)));
+ if(prev!==field.value)pickCustomer(field);
+ $('small',box).textContent=!e.target.value.trim()?'':list.length===1?'Un résultat · Entrée pour sélectionner '+list[0].name:list.length?list.length+' résultats':'Aucun résultat'
+});
+document.addEventListener('keydown',e=>{
+ if(!e.target.matches('.findCustomer')||e.key!=='Enter'||e.isComposing)return;
+ e.preventDefault();
+ const field=$('select',e.target.closest('.customerPicker')),options=[...field.options].filter(x=>x.value.startsWith('c'));
+ if(options.length===1){field.value=options[0].value;pickCustomer(field)}
+ field.focus()
+});

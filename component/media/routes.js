@@ -51,7 +51,7 @@ function visitsHTML(){
   }
  }
  return '<div class="actions">'+links.join('')+'<a href="https://my.geotab.com/" target="_blank" rel="noopener noreferrer" class="btn">MyGeotab ↗</a></div>'+
-  '<p class="hint">Les cartes ouvrent Google Maps avec les adresses de la tournée, par groupes de quatre arrêts. MyGeotab nécessite votre compte GPS.</p>'+
+  '<p class="hint">Dans Google Maps, Itinéraire ouvre un arrêt depuis votre position si elle est disponible. Carte regroupe les arrêts du livreur par quatre. MyGeotab nécessite votre compte GPS.</p>'+
   (visits.map((s,i)=>'<div class="stop"><div class="stopTime"><b>'+time(s.at)+'</b>'+tag(legs[s.leg],s.leg==='out'?'blue':'yellow')+'</div><div><b>L-'+s.id+' · '+esc(s.name)+'</b><p>'+esc(s.address||'Adresse à compléter')+'</p>'+
    '<small>'+esc(s.items.join(' · '))+'</small>'+(data.driver?'':'<p>'+esc(data.drivers?.[s.login]||'Non attribué')+'</p>')+
    (s.phone?'<a class="loginlink" href="tel:'+esc(s.phone.replace(/[^\d+]/g,''))+'">'+esc(s.phone)+'</a>':'')+

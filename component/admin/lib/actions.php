@@ -5,6 +5,7 @@ require_once __DIR__.'/providers.php';
 require_once __DIR__.'/finance.php';
 require_once __DIR__.'/brand.php';
 require_once __DIR__.'/catalog.php';
+require_once __DIR__.'/mailings.php';
 const PAYMENT_LABELS=['counter'=>'Paiement au comptoir','simulation'=>'Simulation','sandbox'=>'Square Sandbox','production'=>'Square · paiements réels','paused'=>'Paiements suspendus'];
 
 function updateProduct(array &$s,array $p,int $id):int {
@@ -231,6 +232,8 @@ function present(array $s,bool $admin,array $in,array $settings):array {
     }
     if ($admin) {
         $rights=$settings['rights']??RIGHTS;
+        $out['mailings']=mailingView($s,$rights);
+        unset($s['mailOptOut'],$s['mailings']);
         $out['rights']=$rights;
         $out['drivers']=$settings['drivers']??[];
         if (!array_diff(['billing','customers','links'],$rights)) {

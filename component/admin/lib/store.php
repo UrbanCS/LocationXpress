@@ -149,6 +149,29 @@ function run(string $dir,string $a,array $in,bool $admin,?int $time=null,array $
         $exists=$stored!==null;
         $s=$stored??seed($now);
         $s['now']=$now;
+        if ($a==='tick' || str_starts_with($a,'mail.')) {
+            $persistMail=function(array $state)use($base,$tenant,$path,&$stored){
+                saveState($base,$tenant,$path,$state,$stored);
+                $stored=$state;
+            };
+            if ($a==='tick') {
+                if (!empty($s['mailings']))sendMailBatch($s,$settings,$persistMail);
+            } elseif ($a==='mail.unsubscribe') {
+                check(!$admin && $exists,'Utilisez le lien reçu par courriel.');
+                mailingUnsubscribe($s,$in);
+                if($stored['version']!==$s['version'])$persistMail($s);
+                return ['result'=>['unsubscribed'=>true]];
+            } else {
+                check($admin && $exists && in_array($a,['mail.preview','mail.send'],true),'Accès refusé.');
+                authorizeAction($a,$ctx);
+                check((int)($in['version']??0)===$s['version'],'Données modifiées. Actualisez les groupes et vérifiez le message de nouveau.');
+                if ($a==='mail.preview')return ['result'=>mailingDraft($s,$in,$settings)];
+                $id=stageMailing($s,$in,$settings,$ctx['actor']??'Personnel');
+                $persistMail($s);
+                sendMailBatch($s,$settings,$persistMail,$id);
+                return ['result'=>compact('id'),'data'=>present($s,true,[],$settings)];
+            }
+        }
         $before=$s;
         $publicAccount=!$admin && str_starts_with($a,'account.');
         if ($publicAccount) {

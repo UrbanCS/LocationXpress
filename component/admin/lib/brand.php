@@ -32,7 +32,12 @@ function brandedMessage(string $body,string $company,string $logo):array {
     $lines=explode("\n",str_replace("\r",'',$body));
     $link=end($lines);
     $action='';
-    if (str_starts_with($link,'https://') && str_contains($link,'#dossier/')) {
+    if (str_starts_with($link,'https://') && preg_match('~#desabonner/[a-f0-9]{48}$~D',$link)) {
+        array_pop($lines);
+        $label='Se désabonner des courriels de groupe';
+        if(end($lines)===$label)array_pop($lines);
+        $action='<p><a href="'.htmlspecialchars($link,ENT_QUOTES,'UTF-8').'">'.$label.'</a></p>';
+    } elseif (str_starts_with($link,'https://') && str_contains($link,'#dossier/')) {
         array_pop($lines);
         $action='<p><a href="'.htmlspecialchars($link,ENT_QUOTES,'UTF-8').'">Ouvrir mon dossier</a></p>';
     }

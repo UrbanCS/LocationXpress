@@ -166,8 +166,7 @@ function reviewItem(n){
 function bookReview(n){
  const r=review,b=r.booking,items=n?[n]:[...r.selected.values()];
  const start=local(data.now+86400);
- const clients=b.delegated?'':select('Client','cid',{'':'Choisir un client',...(allowed('customers')?{new:'Nouvelle fiche client'}:{}),
-   ...Object.fromEntries(customers.map(c=>['c'+c.id,c.name+' · '+data.types[c.type]]))},'','required');
+ const clients=b.delegated?'':customerPicker('',true);
  const contact=b.delegated||allowed('customers')?'<fieldset class="bookingContact"><legend>Nouvelle fiche client</legend>'+
   kindField('',false)+contactFields({},false)+'<p class="hint">Fiche créée avec la réservation. Les avis automatiques sont désactivés pour cette nouvelle fiche.</p></fieldset>':'';
  const mode=b.delegated?'<p class="flowHint">Réservation au comptoir · '+esc(r.company)+'. Vous recevrez le numéro et le total, sans accès aux dossiers de cette entreprise.</p><input type="hidden" name="cid" value="new">':

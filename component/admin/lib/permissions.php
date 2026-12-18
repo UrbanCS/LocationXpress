@@ -30,6 +30,10 @@ function authorizeAction(string $op,array $ctx):void {
         check(in_array($op,['read','proof.add','proof.view'],true),'Accès limité à la tournée du jour.');return;
     }
     if (!empty($ctx['joomlaManager']) && in_array($op,['catalog.preview','catalog.publish'],true)) return;
+    if (in_array($op,['mail.preview','mail.send'],true)) {
+        check(mailingAllowed($ctx['rights']??[]),'Droits sur les clients et les avis requis.');
+        return;
+    }
     if (in_array($op,['read','availability'],true)) return;
     if (str_starts_with($op,'review.')) {
         check(canReview($op,$ctx),'Accès au relevé privé refusé.');return;

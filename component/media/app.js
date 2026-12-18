@@ -40,7 +40,7 @@ async function call(action,input={}){
  const payload=await response.json();if(payload.error)throw Error(payload.error);return payload
 }
 function apply(d){
- data=d;products=values(data.products);jobs=values(data.jobs).reverse();customers=values(data.customers);
+ data=d;products=values(data.products);jobs=values(data.jobs).reverse();customers=values(data.customers).sort(clientCompare);
  active=jobs.filter(j=>j.state==='active');booked=jobs.filter(j=>j.state==='booked').sort((a,b)=>a.start-b.start);
  requests=values(data.requests).reverse();messages=values(data.messages).reverse();
 }
@@ -329,7 +329,7 @@ function draw(){
  case 'leads':html=toolbar('Demandes d’information',btn('Catalogue public','public','','external-link'))+
   section('Suivi des demandes','inbox',table(requests.map(r=>row('lead',r.id,[clientName(customer(r.cid)),esc(r.pids.map(id=>data.products[id].name).join(', ')),date(r.at,true),esc(r.source),tag(r.handled?'Traitée':'À traiter',r.handled?'green':'yellow')])),['Client','Produits','Date','Source','État']));break;
  case 'messages':html=toolbar('Communications',channelButton()+btn('Actualiser','refresh','','refresh-cw'))+
-  section('Confirmations, soumissions et rappels','mail','<p class="hint">Courriels · '+channels[data.deliveryModes.email]+' — SMS · '+channels[data.deliveryModes.sms]+'. Les dossiers de démonstration ne génèrent aucun envoi direct au client.</p>'+
+  mailHistory()+section('Confirmations, soumissions et rappels','mail','<p class="hint">Courriels · '+channels[data.deliveryModes.email]+' — SMS · '+channels[data.deliveryModes.sms]+'. Les dossiers de démonstration ne génèrent aucun envoi direct au client.</p>'+
   table(messages.map(m=>row('message',m.key,[esc(m.subject),esc(m.to),date(m.at,true),m.channel==='email'?'Courriel':'SMS',tag(m.status,m.status==='Simulé'?'blue':'yellow')])),['Objet','Destinataire prévu','Date','Canal','Statut']));break;
  case 'reports':{
  const invoices30=invoices().filter(b=>b.at>=data.now-30*86400), rec=jobs.flatMap(j=>j.payments).filter(p=>p.at>=data.now-30*86400);
@@ -352,6 +352,10 @@ function customerForm(id='',resume=false){
  show(id?'Modifier le client':'Nouveau client',form(resume?'newCustomer':'customer',kindField(c.kind||(id?'other':''))+contactFields(c,false)+
  fields(select('Type de client','type',data.types,c.type||'cash')+select('Avis de location','channel',{email:'Courriel',sms:'SMS',both:'Courriel et SMS',none:'Aucun'},c.channel))+
  '<label class="check"><input type="checkbox" name="consent" '+(c.consent?'checked':'')+'> Coordonnées vérifiées et accord du client pour les avis de transaction et les rappels</label>'+ '<label class="check"><input type="checkbox" name="mailOptIn" '+(c.mailOptIn?'checked':'')+'> Autorisation distincte pour les envois de groupe par courriel</label>'+input('Note interne','note',c.note),'Enregistrer',id))
+ if(c.email){
+   const f=$('form',modal);
+   f.elements.email.addEventListener('input',()=>{if(f.elements.email.value.trim().toLowerCase()!==c.email.toLowerCase())f.elements.mailOptIn.checked=false})
+ }
  bindAddressSearch($('form',modal))
 }
 function productForm(id=''){
@@ -364,7 +368,8 @@ function productForm(id=''){
  amount('Unités de location','stock',p.stock,1)+amount('En entretien','service',p.service||0,1)+
  dollars('Demi-journée ($)','half')+dollars('Journée ($)','day')+dollars('Semaine ($)','week')+dollars('28 jours ($)','month')+
  (p.reviewLine?'':dollars('Prix de vente ($)','price')+amount('Stock de vente','saleStock',p.saleStock||0,1)))+
- descriptionEditor(p)+input('Travaux à prévoir','serviceNote',p.serviceNote),'Enregistrer',id),true)
+ descriptionEditor(p)+input('Travaux à prévoir','serviceNote',p.serviceNote),'Enregistrer',id),true);
+ mountEditor(p.details||'')
 }
 function showClient(id){
  const c=customer(id);
@@ -391,14 +396,14 @@ function readOrder(){
 }
 function newJob(state,cid='',rid='',draft=null){
  const sale=state==='sale', r=data.requests[rid],start=draft?.start||(r?.start?local(r.start):local(state==='active'?Math.floor(Date.now()/1000):data.now+86400)),end=draft?.end||(r?.end?local(r.end):shift(start,24));
- const opts=Object.fromEntries([['','Choisir un client'],...customers.map(c=>['c'+c.id,c.name+' · '+data.types[c.type]])]);
+ const choice=customerPicker(cid);
  const lines=draft?.lines||r?.pids.map(pid=>({pid,qty:1}))||[{pid:'',qty:1}];
  show(({active:'Nouvelle location',quote:'Nouvelle soumission',booked:'Nouvelle réservation',order:'Commande client',sale:'Vente par lien privé'})[state],
  form('create',`<p>${tag(data.square,data.mode==='production'?'red':'blue')}</p>
  ${data.mode==='production'?'<label class="check"><input type="checkbox" name="realOrder" required> Ce dossier pourra recevoir de vrais paiements Square et envoyer les avis autorisés.</label>':''}
  ${!sale&&data.mode==='simulation'&&values(data.deliveryModes).includes('client')?'<label class="check"><input type="checkbox" name="counter"> Dossier réel au comptoir · envoyer les avis autorisés, sans paiement en ligne</label>':''}
  ${state==='active'?'<p class="flowHint">La location démarre maintenant. Pour un départ futur, choisissez « Nouvelle réservation ».</p>':state==='booked'?'<p class="flowHint">Le matériel sera réservé pour la période choisie. Démarrez la location lors de la remise au client.</p>':''}
- <div class="clientpick">${select('Client','cid',opts,cid?'c'+cid:'','required')}${btn('Nouveau','newCustomer','','user-plus')}</div>
+ ${choice}
  ${sale?'<p class="hint">La vente retire les articles du stock de vente. '+(data.mode==='production'?'Le client pourra payer avec son lien privé.':'Ce lien est réservé aux essais. Pour encaisser, activez Square en production avant de créer la vente.')+'</p>':fields(input('Début','start',start,'datetime-local','required')+input('Retour prévu','end',end,'datetime-local','required'))+
  '<div class="actions presets">'+[[4,'½ journée'],[24,'1 jour'],[168,'7 jours'],[672,'28 jours']].map(([n,t])=>btn(t,'length',n)).join('')+'</div>'}
  <div id="lines">${lines.map(l=>lineHTML(sale,l.pid,l.qty)).join('')}</div>
@@ -608,7 +613,9 @@ async function handle(op,arg,el){
  case 'productInfo':productInfo(id);break;
  case 'extraPick':selection.has(+id)?selection.delete(+id):selection.add(+id);renderPublic();productInfo(key);break;
  case 'addExtra':$('#lines').insertAdjacentHTML('beforeend',lineHTML(readOrder().state==='sale',id));estimate();break;
- case 'format':formatText(+id);break;
+ case 'compose':composeMail(id);break;
+ case 'mailLog':mailLog(id);break;
+ case 'reviseMail':composeMail('',el.closest('form').draft);break;
  case 'catalogFile':await catalogFile();break;
  case 'publishCatalog':await publishCatalog();break;
  case 'reviewRight':reviewRight(arg);break;
@@ -767,6 +774,9 @@ document.addEventListener('submit',async e=>{
    if(a==='demoIssue'){await demoGate('issue',{days:Number(obj.days),revision:id});return}
    if(a==='placesSave'){await placesSettings(id,'save',obj);return}
    if(a==='migrate'){await maintenance('migrate',obj);return}
+   if(a==='mailDraft'){await previewMail(f);return}
+   if(a==='mailConfirm'){await submitMail(f);return}
+   if(a==='unsubscribe'){await unsubscribe(f);return}
    if(a==='crm.group'){obj.members=new FormData(f).getAll('members').map(Number);await save(a,{...obj,id},groupDialog);return}
    if(a==='account.approve'){
     await save(a,{...obj,id,newClient:obj.cid==='new',cid:obj.cid==='new'?0:Number(obj.cid.slice(1))},r=>show('Activation du compte client',
@@ -793,7 +803,10 @@ document.addEventListener('submit',async e=>{
      return
    }
    if(a==='catalogFile'){await catalogPreview(obj);return}
-   if(a==='product')obj.accessories=new FormData(f).getAll('accessories').map(Number);
+   if(a==='product'){
+     obj.accessories=new FormData(f).getAll('accessories').map(Number);
+     obj.details=f.readDescription()
+   }
    if(a==='branding'){
      if(obj.image.size>1048576)throw Error('Choisissez un logo de 1 Mo maximum.');
      const image=await new Promise((res,rej)=>{const reader=new FileReader();reader.onload=()=>res(reader.result.split(',')[1]);reader.onerror=rej;reader.readAsDataURL(obj.image)});
@@ -879,6 +892,7 @@ async function init(){
     const msg={failed:'Autorisation invalide ou expirée. Relancez la connexion.',refused:'Autorisation refusée.',check:'Compte connecté. Actualisez les établissements.',connected:'Compte connecté. Choisissez votre établissement.'}[location.hash.split('/')[2]];
     if(msg)toast(msg);history.replaceState(null,'',endpoint+'#paiements');
   }
+  if(!admin&&!demo&&location.hash.startsWith('#desabonner/')){unsubscribePrompt();return}
   if(!admin&&!demo&&location.hash==='#compte'){await clientStatement();return}
   if(returned&&!data.job)toast('Le serveur vérifiera le paiement. Utilisez votre lien de dossier pour consulter le solde.');
   if(!admin&&data.job?.pending)await save('verify');

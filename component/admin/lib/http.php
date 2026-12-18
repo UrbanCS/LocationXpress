@@ -2,7 +2,7 @@
 namespace LX;
 require_once __DIR__.'/access.php';
 require_once __DIR__.'/places.php';
-const LX_VERSION='2.0.0';
+const LX_VERSION='2.1.0';
 
 function inviteCookie(string $value,bool $local=false):void {
     setcookie($local?'LXActivation':'__Host-LXActivation',$value,['path'=>'/','httponly'=>true,'samesite'=>'Lax',
@@ -173,7 +173,13 @@ function serve(string $dir,string $root,bool $admin,string $csrf,string $user,bo
 <!doctype html>
 <html lang="fr-CA"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title><?=$title?> · LocationXpress</title>
+<?php if ($admin && empty($ctx['driver'])): ?>
+<link rel="stylesheet" href="<?=$assets?>quill.core.css?v=<?=$version?>">
+<script defer src="<?=$assets?>quill.js?v=<?=$version?>"></script>
+<?php endif; ?>
 <link rel="stylesheet" href="<?=$assets?>style.css?v=<?=$version?>">
+<script defer src="<?=$assets?>editor.js?v=<?=$version?>"></script>
+<script defer src="<?=$assets?>mailings.js?v=<?=$version?>"></script>
 <script defer src="<?=$assets?>operations.js?v=<?=$version?>"></script>
 <script defer src="<?=$assets?>review.js?v=<?=$version?>"></script>
 <script defer src="<?=$assets?>catalog.js?v=<?=$version?>"></script>
