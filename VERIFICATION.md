@@ -1,10 +1,16 @@
 # Vérification de la démo LocationXpress
 
-**17 décembre 2026 · Joomla · Version 2.1.2**
+**17 décembre 2026 · Joomla · Version 2.1.3**
 
 [Gestion](https://locationxpress.ca/gestion/) · [Démo sur invitation](https://locationxpress.ca/gestion/demo/) · [Accès du personnel](https://locationxpress.ca/administrator/index.php?option=com_locationxpress#acces) · [Catalogue public](https://locationxpress.ca/index.php?option=com_locationxpress) · [Paiements](https://locationxpress.ca/administrator/index.php?option=com_locationxpress#paiements)
 
 La démo est installée. Le compte Square du client n’est pas connecté. Les paiements et les SMS restent simulés. Les courriels et rappels sont activés pour les dossiers réels autorisés dans l’espace client. La démo sans compte reste entièrement simulée. Deux courriels de test ont été reçus dans Outlook. Aucun locataire contacté, aucun SMS envoyé et aucun débit effectué.
+
+## Contrôles de la version 2.1.3
+
+- Les 568 contrôles automatisés ont réussi. Les six nouveaux cas de `node dev/interface-tests.cjs` vérifient la correspondance des photos par numéro de produit, le nom conservé au contrat, les dossiers à plusieurs équipements, la photo du catalogue, les fiches archivées et les illustrations de remplacement.
+- Sur une copie locale, puis dans une réservation existante en ligne, la photo de la nacelle Sinoboom apparaît dans la liste des réservations, dans **Livraisons et ramassages** et dans le détail du contrat. Aucune modification du dossier nécessaire.
+- Les 51 fichiers de l’extension ont été vérifiés avant et après installation. Les sauvegardes chiffrées ont été vérifiées en SQL. Les deux espaces conservent leurs 244 contrats au total et disposent chacun de 194 références avec une adresse de photo renseignée.
 
 ## Contrôles de la version 2.1.2
 

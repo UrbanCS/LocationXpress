@@ -15,7 +15,12 @@ const date=(t,clock=false)=>new Date(t*1000).toLocaleDateString('fr-CA',{timeZon
 const local=t=>day(t)+'T'+time(t);
 const btn=(label,op,arg='',ic='',cl='')=>`<button type="button" class="btn ${cl}" data-op="${op}" data-arg="${esc(arg)}">${ic?icon(ic,18):''}${esc(label)}</button>`;
 const ib=(label,op,ic,arg='')=>`<button type="button" title="${esc(label)}" aria-label="${esc(label)}" class="ib" data-op="${op}" data-arg="${esc(arg)}">${icon(ic,22)}</button>`;
-const pic=p=>p.photo?'<img class="pic livePic" referrerpolicy="no-referrer" loading="lazy" src="'+esc(p.photo)+'" alt="'+esc(p.name)+'">':p.pic<6?`<span role="img" aria-label="${esc(p.name)}" class="pic art${p.pic}"></span>`:`<span class="pic generic">${icon('package',34)}</span>`;
+function pic(p){
+ // Contract lines store the product ID and illustration, not the catalogue URL.
+ const photo=p.photo||(p.pid&&data?.products?.[p.pid]?.photo);
+ if(photo)return `<img class="pic livePic" referrerpolicy="no-referrer" loading="lazy" src="${esc(photo)}" alt="${esc(p.name)}">`;
+ return p.pic<6?`<span role="img" aria-label="${esc(p.name)}" class="pic art${p.pic}"></span>`:`<span class="pic generic">${icon('package',34)}</span>`
+}
 const tag=(label,cl='')=>`<span class="tag ${cl}">${esc(label)}</span>`;
 const sum=(list,key)=>list.reduce((n,x)=>n+x[key],0),totalPaid=j=>sum(j.payments,'amount'),balance=j=>j.total-totalPaid(j);
 const nav={dashboard:['Tableau de bord','house'],rentals:['Locations','calendar-days'],clients:['Clients','users'],inventory:['Inventaire / Outils','hammer'],bookings:['Réservations','calendar-check'],routes:['Tournées','truck'],orders:['Commandes et devis','clipboard-list'],service:['Entretien et service','wrench'],billing:['Facturation','file-text'],leads:['Demandes','inbox'],messages:['Communications','messages-square'],reports:['Rapports','chart-no-axes-column'],settings:['Paramètres','settings']};

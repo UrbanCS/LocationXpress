@@ -5,7 +5,8 @@ const vm=require('node:vm');
 const assert=require('node:assert/strict');
 
 const src=name=>readFileSync(join(__dirname,'../component/media',name+'.js'),'utf8');
-const helpers=src('app').split(/\r?\n/).filter(line=>/^const (values|fold)=/.test(line));
+const helpers=src('app').split(/\r?\n/).filter(line=>/^const (values|fold|tool)=/.test(line));
+helpers.push(src('app').match(/function pic\([\s\S]*?\n\}/)[0]);
 const ctx=vm.createContext({URL,document:{addEventListener(){}},icon:()=>''});
 vm.runInContext([...helpers,src('accounts'),src('editor'),src('routes'),src('catalog'),src('app').match(/function rentalPrice\([\s\S]*?\n\}/)[0]].join('\n'),ctx);
 
@@ -40,3 +41,16 @@ check(ctx.priceForPeriod(weekly,24)===null && ctx.priceForPeriod(weekly,168)===4
 check(ctx.priceForPeriod({...tool,term:'ten'},216)===null && ctx.priceForPeriod({...tool,term:'ten'},240)===365000,'minimum de 10 jours');
 check(ctx.priceForPeriod({...tool,half:25000,week:140000,month:400000},168)===140000,'tarifs complets conservés');
 check(ctx.catalogAvailability({free:1})==='1 unité disponible' && !ctx.catalogAvailability({free:0}).includes('1 unité'),'affichage de la disponibilité');
+
+const line=Object.freeze({name:'Nacelle "A"',pid:24,pic:6});
+ctx.data={products:{24:{name:'Nouveau nom',photo:'https://example.invalid/24.webp'},25:{name:line.name,photo:'https://example.invalid/25.webp'}}};
+ctx.booking={lines:[line,{pid:25}]};
+const thumbnail=vm.runInContext('tool(booking)',ctx);
+check(thumbnail.includes('src="https://example.invalid/24.webp"') && !thumbnail.includes('25.webp'),'réservation et livraison existantes, photo du premier équipement par identifiant');
+check(thumbnail.includes('alt="Nacelle &quot;A&quot;"') && thumbnail.includes('Nacelle &quot;A&quot; +1') && !thumbnail.includes('Nouveau nom'),'libellé du dossier et compteur conservés');
+check(ctx.pic(line).includes('referrerpolicy="no-referrer"') && ctx.pic({pid:25}).includes('25.webp'),'photos distinctes dans le détail du contrat sans transmettre l’adresse du dossier');
+check(ctx.pic({photo:'direct.webp',name:'Exemple'}).includes('src="direct.webp"'),'photo directe de la fiche catalogue');
+ctx.data={products:{24:{archivedAt:123,photo:'archive.webp'}}};
+check(ctx.pic(line).includes('archive.webp'),'photo disponible pour le personnel après archivage');
+ctx.data={};
+check(ctx.pic(line).includes('pic generic') && ctx.pic({pid:1,pic:2}).includes('pic art2'),'repli sur les illustrations en l’absence de fiche accessible');
