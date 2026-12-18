@@ -422,7 +422,6 @@ img.pic.livePic{object-fit:contain;background:none;mix-blend-mode:normal}
 .richText h3{margin:18px 0 6px}
 .formats{gap:6px;margin-bottom:6px}
 .formats .btn{padding:7px 12px;min-height:34px}
-#productText{min-height:250px;line-height:1.55;resize:vertical}
 .extras{padding:15px;border:1px solid var(--line);border-radius:12px;margin:15px 0}
 .extras summary{font-weight:650;cursor:pointer}
 .extras[open] summary{margin-bottom:12px}
@@ -459,7 +458,17 @@ img.pic.livePic{object-fit:contain;background:none;mix-blend-mode:normal}
 .customerPicker .clientpick{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto}
 .customerPicker .clientpick label{min-width:0}
 .customerPicker small:empty{display:none}
+.equipmentCopy{margin-bottom:20px;padding-bottom:4px;border-bottom:1px solid var(--line)}
+.copyHeading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+.copyHeading h3{margin:0}
+.copySwitch{display:flex;gap:3px;padding:4px;background:#edf1f6;border-radius:11px}
+.copySwitch button{font-weight:650;color:#35475a;border-radius:8px;padding:8px 17px;font-size:14px}
+.copySwitch button[aria-pressed=true]{background:#1b2a40;color:white;box-shadow:0 1px 4px #0f172a24}
+.copySwitch button[aria-pressed=false]:hover{background:#fff}
+.equipmentCopy .hint{display:block;margin:-5px 0 12px}
 .productEditor{margin:14px 0}
+form[data-task=product]>.actions{position:sticky;bottom:0;background:white;padding:12px 0;border-top:1px solid var(--line);justify-content:flex-end}
+form[data-task=product] input,form[data-task=product] select{scroll-margin-block:78px}
 .editorFrame{margin:6px 0;border:1px solid #bdcbd9;border-radius:10px;overflow:hidden}
 .editorFrame:focus-within{border-color:#5384b6;box-shadow:0 0 0 2px #d9edff}
 .editBar,.linkPanel{padding:8px;background:#f4f7fa;border-bottom:1px solid var(--line)}
@@ -473,15 +482,18 @@ img.pic.livePic{object-fit:contain;background:none;mix-blend-mode:normal}
 .editBar [data-edit=preview]{margin-left:auto}
 .editBar [data-edit=undo],.editBar [data-edit=redo]{font-size:18px;padding:3px}
 .linkPanel small{color:#ad271d;margin-top:6px}
-#productText.ql-container,.productPreview{font:15px/1.6 Inter,Arial,sans-serif;min-height:270px;height:auto;overflow:auto;resize:vertical}
-#productText .ql-editor{padding:16px;min-height:270px;max-height:55vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
-#productText .ql-editor h2,.richText h2{font-size:1.32em}
-#productText .ql-editor h3,.richText h3{font-size:1.13em}
-#productText .ql-editor.ql-blank:before{font-style:normal;color:#586478}
-#productText .ql-editor a,.richText a{color:#145caa;text-decoration:underline;text-underline-offset:2px}
+.productText.ql-container,.productPreview{font:15px/1.6 Inter,Arial,sans-serif;min-height:270px;height:auto;overflow:auto;resize:vertical}
+.productText .ql-editor{padding:16px;min-height:270px;max-height:55vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.productText .ql-editor h2,.richText h2{font-size:1.32em}
+.productText .ql-editor h3,.richText h3{font-size:1.13em}
+.productText .ql-editor.ql-blank:before{font-style:normal;color:#586478}
+.productText .ql-editor a,.richText a{color:#145caa;text-decoration:underline;text-underline-offset:2px}
 .productPreview{padding:16px;max-height:55vh}
 .richText p,.richText li{white-space:pre-wrap}
 @media(max-width:680px){
+ .copySwitch{flex:1 0 100%}
+ .copySwitch button{flex:1}
+ .productText.ql-container,.productPreview,.productText .ql-editor{min-height:180px}
  .customerPicker .clientpick{grid-template-columns:minmax(0,1fr) auto}
  .customerPicker .clientpick label:first-child,.customerPicker .clientpick label:last-child{grid-column:1/-1}
  .editBar button,.editBar select{min-height:38px}

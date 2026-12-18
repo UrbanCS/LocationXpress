@@ -32,6 +32,14 @@ check(ctx.location.href.endsWith('company=tenant&catalogLang=en'),'conservation 
 ctx.document.documentElement.lang='fr';onLanguage();
 check(ctx.catalogProduct(p).cat==='Engins'&&p.name==='Loader'&&p.source==='en','retour au français sans modifier la fiche');
 check(ctx.catalogProduct({name:'Outil'}).name==='Outil','article ajouté sans traduction');
+const local={name:'Marteau',details:'Manche court',cat:'Outils',en:{name:'Hammer',details:'Short handle',offer:123},offer:4200};
+ctx.products=[local];ctx.prepareCatalog();
+check(ctx.catalogProduct(local).name==='Marteau','original français pour un outil du comptoir');
+ctx.chooseCatalogLanguage('en',false);
+check(ctx.catalogProduct(local).name==='Hammer'&&ctx.catalogProduct(local).details==='Short handle','version anglaise du comptoir');
+check(ctx.catalogProduct(local).offer===4200&&ctx.catalogProduct(local).cat==='Outils','prix et catégorie partagés en l’absence de catégorie anglaise');
+check(ctx.catalogProduct({name:'Autre outil'}).name==='Autre outil','repli sur le texte disponible');
+ctx.chooseCatalogLanguage('fr',false);
 check(ctx.catalogLocaleFrom(page+'&catalogLang=en','fr')==='en'&&ctx.catalogLocaleFrom(page+'&lang=en-CA','fr')==='en','langue explicite et paramètre Joomla');
 ctx.data.job={language:'en'};ctx.prepareCatalog();
 check(!onLanguage&&ctx.catalogLanguageControl()==='','aucune action du sélecteur dans le dossier privé');

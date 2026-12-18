@@ -75,9 +75,59 @@ function descriptionHTML(raw){
  if(line)end({});
  return '<div class="richText">'+html+(list?'</'+list+'>':'')+'</div>'
 }
-function editorMarkup(){
+function originalLanguage(p){return p.source?'en':'fr'}
+function equipmentCopy(p,lang){return lang===originalLanguage(p)?p:p[lang]}
+function equipmentEditor(p){
+ const languages=['fr','en'];
+ const toggles=languages.map(lang=>'<button type="button" data-language="'+lang+'" aria-controls="copy-'+lang+'" aria-pressed="'+(lang==='fr')+'">'+languageNames[lang]+'</button>').join('');
+ return '<section class="equipmentCopy notranslate" translate="no"><div class="copyHeading"><h3>Traductions</h3>'+
+  '<div class="copySwitch" role="group" aria-label="Langue de la fiche">'+toggles+'</div></div>'+
+  languages.map(lang=>{
+   const copy=equipmentCopy(p,lang),language=lang==='fr'?'français':'anglais';
+   return '<div id="copy-'+lang+'" data-copy="'+lang+'" '+(lang==='fr'?'':'hidden')+'>'+
+    '<label>Nom en '+language+'<input type="text" lang="'+lang+'-CA" maxlength="100" autocomplete="off" value="'+esc(copy?.name)+'"></label>'+
+    (copy?'':'<small class="hint">Traduction facultative. Si vous laissez cette version vide, le catalogue affiche le texte d’origine.</small>')+
+    editorMarkup(lang,language)+'</div>'
+  }).join('')+'</section>'
+}
+function mountEquipmentEditor(p){
+ const box=$('.equipmentCopy',modal),f=box.closest('form');
+ const buttons=$$('[data-language]',box),panels=$$('[data-copy]',box);
+ function switchTo(lang){
+  for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.language===lang));
+  for(const panel of panels)panel.hidden=panel.dataset.copy!==lang
+ }
+ for(const b of buttons)b.addEventListener('click',()=>switchTo(b.dataset.language));
+ for(const panel of panels){
+  const lang=panel.dataset.copy;
+  mountEditor($('.productEditor',panel),equipmentCopy(p,lang)?.details||'',lang)
+ }
+ // The two panels keep their own editing history and selections, even in preview.
+ f.readTexts=()=>{
+  const texts={};
+  for(const panel of panels){
+   const lang=panel.dataset.copy,input=$('input',panel),name=input.value.trim();
+   try{
+    const details=$('.productEditor',panel).readDescription();
+    if(!name&&!details&&!equipmentCopy(p,lang))continue;
+    if(!name)throw Error('Indiquez le nom en '+(lang==='fr'?'français':'anglais')+'.');
+    texts[lang]={name,details}
+   }catch(e){
+    switchTo(lang);
+    if(!name)input.focus();
+    throw e
+   }
+  }
+  return texts
+ };
+ // A text-only save has no reason to recalculate rates or touch availability.
+ const inventoryFields=()=>JSON.stringify([...new FormData(f)].filter(([k])=>k!=='extraSearch'));
+ const initial=inventoryFields();
+ f.onlyTexts=()=>!!p.id && initial===inventoryFields()
+}
+function editorMarkup(lang,language){
  const command=(key,text,label=text)=>'<button type="button" data-edit="'+key+'" aria-label="'+label+'" title="'+label+'">'+text+'</button>';
- return '<div class="productEditor"><strong id="descriptionLabel">Description</strong>'+
+ return '<div class="productEditor"><strong id="descriptionLabel-'+lang+'">Description en '+language+'</strong>'+
  '<div class="editorFrame"><div class="editBar" role="group" aria-label="Mise en forme de la description">'+
  command('undo','↶','Annuler la modification')+command('redo','↷','Rétablir')+
  '<select aria-label="Style du paragraphe" data-style="header"><option value="">Paragraphe</option><option value="2">Titre</option><option value="3">Sous-titre</option></select>'+
@@ -85,25 +135,26 @@ function editorMarkup(){
  '<input type="color" value="#121b2c" title="Couleur du texte" aria-label="Couleur du texte" data-style="color">'+
  '<select aria-label="Alignement" data-style="align"><option value="">À gauche</option><option value="center">Centré</option><option value="right">À droite</option><option value="justify">Justifié</option></select>'+
  command('bullet','• Liste','Puces')+command('ordered','1. Liste','Numéros')+command('link','Hyperlien')+command('clear','Effacer le format')+command('preview','Aperçu')+'</div>'+
- '<div class="linkPanel" hidden><div class="fields">'+input('Texte du lien','linkLabel','','text','maxlength="500"')+input('Adresse du lien','linkUrl','','text','placeholder="https://…" maxlength="2048" autocomplete="off"')+
+ '<div class="linkPanel" hidden><div class="fields"><label>Texte du lien<input class="linkLabel" type="text" maxlength="500"></label><label>Adresse du lien<input class="linkUrl" type="text" placeholder="https://…" maxlength="2048" autocomplete="off"></label>'+
  '</div><div class="actions">'+command('apply','Appliquer le lien')+command('unlink','Retirer le lien')+command('dismiss','Annuler')+'</div><small role="alert"></small></div>'+
- '<div id="productText"></div><div class="productPreview" hidden></div></div><small class="editorTip">Sélectionnez du texte pour le mettre en forme ou insérer un hyperlien.</small></div>'
+ '<div class="productText"></div><div class="productPreview" lang="'+lang+'-CA" hidden></div></div><small class="editorTip">Sélectionnez du texte pour le mettre en forme ou insérer un hyperlien.</small></div>'
 }
-function mountEditor(original){
- const frame=$('.productEditor',modal),container=$('#productText',frame),form=frame.closest('form');
- form.readDescription=()=>original;
+function mountEditor(frame,original,lang){
+ const container=$('.productText',frame);
+ frame.readDescription=()=>original;
  if(!allowed('inventory')||typeof Quill==='undefined'){
   frame.innerHTML='<strong>Description</strong>'+descriptionHTML(original);
   if(allowed('inventory'))frame.insertAdjacentHTML('beforeend','<p class="danger">Éditeur indisponible. Rechargez la page pour modifier la description.</p>');
   return
  }
  const q=new Quill(container,{formats:['header','bold','italic','strike','underline','link','color','align','list'],modules:{toolbar:false,history:{userOnly:true}},placeholder:'Décrivez cet équipement…'});
- q.root.setAttribute('aria-labelledby','descriptionLabel');q.root.setAttribute('role','textbox');q.root.setAttribute('aria-multiline','true');
+ q.root.setAttribute('aria-labelledby','descriptionLabel-'+lang);q.root.setAttribute('role','textbox');q.root.setAttribute('aria-multiline','true');
+ q.root.setAttribute('lang',lang+'-CA');
  const ops=descriptionOps(original);
  if(ops)q.setContents(ops,'silent');
  else if(original)q.setContents(q.clipboard.convert({html:legacyDescription(original)}),'silent');
  q.history.clear();
- const bar=$('.editBar',frame),preview=$('.productPreview',frame),panel=$('.linkPanel',frame),url=form.elements.linkUrl,label=form.elements.linkLabel;
+ const bar=$('.editBar',frame),preview=$('.productPreview',frame),panel=$('.linkPanel',frame),url=$('.linkUrl',panel),label=$('.linkLabel',panel);
  let range={index:0,length:0},modified=false,linkRange;
  const cmd=k=>$('[data-edit="'+k+'"]',frame);
  function serialize(){
@@ -113,7 +164,7 @@ function mountEditor(original){
   if(!q.getText().trim())return '';
   return richPrefix+JSON.stringify(ops)
  }
- form.readDescription=()=>{
+ frame.readDescription=()=>{
   if(!panel.hidden)throw Error('Appliquez ou annulez le lien avant d’enregistrer la fiche.');
   const str=serialize();
   if(str.length>30000)throw Error('Description trop longue. Raccourcissez le texte ou retirez une partie de la mise en forme.');

@@ -1,10 +1,17 @@
 # Vérification de la démo LocationXpress
 
-**18 décembre 2026 · Joomla · Version 2.1.8**
+**18 décembre 2026 · Joomla · Version 2.1.9**
 
 [Gestion](https://locationxpress.ca/gestion/) · [Démo sur invitation](https://locationxpress.ca/gestion/demo/) · [Accès du personnel](https://locationxpress.ca/administrator/index.php?option=com_locationxpress#acces) · [Catalogue public](https://locationxpress.ca/index.php?option=com_locationxpress) · [Paiements](https://locationxpress.ca/administrator/index.php?option=com_locationxpress#paiements)
 
 La démo est installée. Le compte Square du client n’est pas connecté. Les paiements et les SMS restent simulés. Les courriels et rappels sont activés pour les dossiers réels autorisés dans l’espace client. La démo sans compte reste entièrement simulée. Deux courriels de test ont été reçus dans Outlook. Aucun locataire contacté, aucun SMS envoyé et aucun débit effectué.
+
+## Contrôles de la version 2.1.9
+
+- 690 contrôles automatisés réussis et cinq PDF générés. Essais de création et de modification bilingues, de droits d’inventaire, de refus des versions périmées et de conservation des fiches privées.
+- Sur une copie locale, saisie des deux noms et descriptions, texte français en gras, hyperlien anglais, changement d’onglet et aperçu. Enregistrement puis relecture dans la gestion et le catalogue. Recherche par les deux noms et vérification de l’affichage sur téléphone.
+- Installation Joomla contrôlée sur les 56 fichiers et sauvegardes SQL chiffrées vérifiées avant et après. Les 194 fiches de chaque espace ont passé un essai de modification et de restauration en mémoire. Les empreintes des inventaires n’ont pas changé.
+- Dans la gestion en ligne, vérification des deux onglets et de l’aperçu anglais sur une fiche importée, sans y enregistrer de texte de test. Les réponses publiques des deux catalogues contiennent les mêmes 194 fiches bilingues par espace avant et après publication.
 
 ## Contrôles de la version 2.1.8
 

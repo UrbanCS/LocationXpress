@@ -49,9 +49,34 @@ function archiveProduct(array &$s,int $id,bool $archive):array {
     $notice=$archive?'Équipement archivé.':(inCatalog($p)?'Équipement rétabli dans l’inventaire et le catalogue public.':'Équipement rétabli hors catalogue public.');
     return compact('id','notice');
 }
+// Supplier imports use English as their original. The counter creates French
+// originals. Keep that distinction server-side so a request cannot change it.
+function equipmentTexts(array $old,mixed $texts):array {
+    check(is_array($texts) && $texts && !array_diff(array_keys($texts),['fr','en']),'Langue de fiche invalide.');
+    $primary=isset($old['source'])?'en':'fr';
+    $updates=[];
+    foreach($texts as $lang=>$text){
+        check(is_array($text) && is_string($text['name']??null) && is_string($text['details']??null) &&
+            count($text)===2,'Saisissez uniquement le nom et la description.');
+        $name=field($text,'name',100,true);
+        $details=field($text,'details',30000);
+        if($lang===$primary)$updates+=compact('name','details');
+        else $updates[$lang]=array_replace($old[$lang]??[],compact('name','details'));
+    }
+    return $updates;
+}
+function translateEquipment(array &$s,array $in):array {
+    $id=$in['id']??null;
+    check(is_int($id) && isset($s['products'][$id]),'Équipement introuvable.');
+    $old=$s['products'][$id];
+    check(empty($old['archivedAt']),'Restaurez la fiche avant de la traduire.');
+    $s['products'][$id]=array_replace($old,equipmentTexts($old,$in['texts']??null));
+    return ['id'=>$id,'notice'=>'Traductions enregistrées.'];
+}
 function saveProduct(array &$s,array $in,int $id):int {
     $old=$s['products'][$id]??[];
-    $p=product($in,isset($old['source']));
+    $texts=array_key_exists('texts',$in)?equipmentTexts($old,$in['texts']):[];
+    $p=product($texts+$in,isset($old['source']))+$texts;
     if (isset($old['source'])) {
         $term=field($in,'term',8)?:$old['term'];
         check(in_array($term,['day','ten','week'],true),'Période de location invalide.');

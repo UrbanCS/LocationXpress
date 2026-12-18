@@ -27,7 +27,7 @@ function inventoryFilters(){
   (key==='archives'?icon('inbox',17):'')+label+' ('+n+')</button>').join('')+'</div>'
 }
 function archiveList(){
- const list=orderedInventory(archivedProducts.filter(p=>matches(p.name,p.sku,p.cat)),inventoryOrder);
+ const list=orderedInventory(archivedProducts.filter(p=>matches(p.name,p.sku,p.cat,p.fr?.name,p.en?.name)),inventoryOrder);
  return toolbar('Inventaire / Outils',btn('Retour à l’inventaire','page','inventory','arrow-left'))+
   section('Équipements archivés','inbox',inventoryFilters()+
    (list.length?'<p class="hint">Ouvrez une fiche pour consulter ses détails'+(allowed('inventory')?' ou la restaurer':'')+'. Les contrats existants restent accessibles.</p>'+
@@ -72,8 +72,9 @@ const terms={day:'24 h',week:'7 jours',ten:'jour · 10 jours minimum'};
 let catalogLocale='fr',bilingual=false,watchLanguage;
 const catalogText=(fr,en)=>catalogLocale==='en'?en:fr;
 function catalogProduct(p){
- if(!p?.fr||catalogLocale==='en')return p;
- const {name,cat,details,source}=p.fr;
+ const text=p?.[catalogLocale];
+ if(!text)return p;
+ const {name,cat=p.cat,details,source=p.source}=text;
  return {...p,name,cat,details,source}
 }
 function catalogLocaleFrom(url,lang){
@@ -85,7 +86,7 @@ function catalogLocaleFrom(url,lang){
  return 'fr'
 }
 function prepareCatalog(){
- if(admin||demo||data.job||!products.some(p=>p.fr)){
+ if(admin||data.job||!products.some(p=>p.fr||p.en)){
   watchLanguage?.disconnect();watchLanguage=null;bilingual=false;catalogLocale='fr';return
  }
  if(bilingual)return;
@@ -154,7 +155,6 @@ function descriptionEditor(p){
  return (p.source?'<p>'+sourceLink(p)+' · '+esc(rentalOffer(p))+'</p>'+select('Durée du prix de départ','term',terms,p.term)+
   '<p class="hint">Seules les durées tarifées sont proposées. Laissez à zéro les tarifs inconnus. Le prix publié de la journée ou de la semaine est obligatoire.</p>':'')+
   (!p.reviewLine?'<label class="check"><input name="hidden" type="checkbox" '+(p.hidden?'checked':'')+'> Garder hors catalogue public</label>':'')+
-  editorMarkup()+
   '<details class="extras"><summary>Accessoires optionnels ('+(p.accessories||[]).filter(id=>!data.products[id]?.archivedAt).length+')</summary>'+
   input('Rechercher un accessoire','extraSearch','','search')+'<div class="pickList">'+products.filter(x=>x.id!==p.id).map(x=>
    '<label class="check"><input type="checkbox" name="accessories" value="'+x.id+'" '+(p.accessories?.includes(x.id)?'checked':'')+'>'+esc(x.name+' · '+x.sku)+(x.hidden||x.reviewLine?' · Interne':'')+'</label>').join('')+'</div></details>'
@@ -168,7 +168,7 @@ function sourceLink(p){
 function catalogCards(){
  const t=catalogText;
  const matchesList=products.filter(p=>(!category||category===catalogProduct(p).cat)&&
-  (!query||matches(p.cat,p.sku,p.name,descriptionText(p.details),p.fr?.name,p.fr?.cat,p.fr?.details))).map(catalogProduct);
+  (!query||matches(p.cat,p.sku,p.name,descriptionText(p.details),p.fr?.name,p.fr?.cat,descriptionText(p.fr?.details),p.en?.name,descriptionText(p.en?.details)))).map(catalogProduct);
  $('.cataloggrid').innerHTML=matchesList.map(p=>'<article class="card">'+
   '<button class="cardInfo" data-op="productInfo" data-arg="'+p.id+'">'+pic(p)+'<small>'+esc(p.cat)+'</small><h2>'+esc(p.name)+'</h2>'+
   '<strong class="offer">'+esc(rentalOffer(p))+'</strong><span>'+catalogAvailability(p)+t(' · Voir la fiche',' · View details')+'</span></button>'+

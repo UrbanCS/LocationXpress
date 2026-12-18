@@ -149,8 +149,8 @@ function run(string $dir,string $a,array $in,bool $admin,?int $time=null,array $
         $exists=$stored!==null;
         $s=$stored??seed($now);
         $s['now']=$now;
-        if (in_array($a,['product.archive','product.restore'],true)) {
-            // No processing of outstanding reminders or invoices during archival.
+        if (in_array($a,['product.archive','product.restore','product.translate'],true)) {
+            // Text and archive edits never process outstanding reminders or invoices.
             check($admin && $exists,'Accès refusé.');
             check(($in['version']??null)===$s['version'],'Données modifiées ailleurs. Actualisez avant de réessayer.');
             $result=action($s,$a,$in,true,$settings);

@@ -316,6 +316,15 @@ try{
   const morning=(await driver.api(home,'read')).data;
   ok(morning.driver && morning.visits.length===0 && !morning.jobs && !morning.products && !morning.customers,'aucun dossier ni liste globale pour un livreur');
   const base=await get(),j=Object.values(base.jobs).find(j=>j.state==='booked'&&j.delivery);
+  const translation={id:1,texts:{en:{name:'Compact excavator',details:'Local preview'}},version:base.version};
+  ok((await a.api(front,'product.translate',translation)).status===422 &&
+      (await driver.api(home,'product.translate',translation)).status===422,'traduction refusée au public et aux livreurs');
+  const edited=await a.api(admin,'product.translate',translation);
+  ok(edited.status===200 && edited.data.products[1].name===base.products[1].name && edited.data.products[1].en.name==='Compact excavator',
+     'modification anglaise dans la gestion sans changer le nom d’origine');
+  ok((await a.api(front,'read')).data.products[1].en.details==='Local preview' &&
+      !(await publicClient.api(catA,'read')).data.products[1]?.en,'traduction publiée uniquement dans le bon catalogue');
+  ok((await a.api(admin,'product.translate',translation)).status===422,'version périmée refusée pour une traduction');
   const assignment={id:j.id,out:invite.login,outAt:morning.date+'T08:00',back:'',backAt:morning.date+'T18:00'};
   ok((await update('route.assign',{...assignment,out:'inconnu'})).status===422,'livreur hors du registre refusé');
   ok((await update('route.assign',assignment)).status===200,'attribution de la livraison avec horaire indépendant');

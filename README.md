@@ -4,6 +4,7 @@ Composant Joomla 6 pour une démonstration de gestion de location d’outils. Ch
 
 - [Vérification des exigences](VERIFICATION.md)
 - [Catalogue et accessoires](EXPLOITATION.md#catalogue-de-location)
+- [Modifier les noms et descriptions en français et en anglais](EXPLOITATION.md#modifier-les-traductions)
 - [Livraisons, cueillettes et photos](EXPLOITATION.md#livraisons-cueillettes-et-photos)
 - [Inscription, validation des factures et groupes CRM](EXPLOITATION.md#comptes-clients-et-groupes)
 - [Exploitation, droits du personnel, sauvegardes et reprise](EXPLOITATION.md)
@@ -38,7 +39,7 @@ Un lien individuel permet de consulter un document, de choisir un retour ou de t
 
 1. Prévoir PHP 8.3 ou supérieur, mbstring, SimpleXML, ZipArchive, GD, PDO MySQL, OpenSSL et zlib. L’accès à cURL est nécessaire aux services de test externes.
 2. Exécuter `php dev/tests.php`, `php -d disable_functions=mail dev/activation-tests.php`, `php dev/square-tests.php`, `php dev/square-tests.php --company`, `node dev/portal-tests.mjs`, `php dev/channel-tests.php`, `php dev/storage-tests.php` (PDO SQLite), `php dev/finance-tests.php`, `php dev/mailing-tests.php`, `php dev/language-tests.php`, `php dev/archive-tests.php`, `php dev/catalog-rate-tests.php`, `php dev/catalog-translation-tests.php`, `node dev/catalog-language-tests.cjs`, `node dev/interface-tests.cjs`, `node dev/address-tests.cjs`, `node dev/invoice-tests.cjs`, `node --check component/media/catalog.js`, `node --check component/media/routes.js`, `node --check component/media/accounts.js`, `node --check component/media/operations.js`, `node --check component/media/app.js` et `php dev/package.php` à la racine du dépôt.
-3. Installer `dist/com_locationxpress.zip` dans **Système → Installation → Extensions**. Pour un transfert DirectAdmin, extraire l’archive `dist/lx-install-218.zip` au-dessus de la racine du site. Choisir **Installer depuis un dossier** et fournir le chemin absolu du dossier extrait.
+3. Installer `dist/com_locationxpress.zip` dans **Système → Installation → Extensions**. Pour un transfert DirectAdmin, extraire l’archive `dist/lx-install-219.zip` au-dessus de la racine du site. Choisir **Installer depuis un dossier** et fournir le chemin absolu du dossier extrait.
 4. Extraire `dist/lx-gestion-120.zip` à la racine HTTPS du site (`public_html` sur LocationXpress) pour créer `gestion/index.php` et `gestion/demo/index.php`. Ces deux points d’entrée sont inchangés depuis 1.2.0. Ne pas écraser un dossier existant. Le domaine canonique du portail est `locationxpress.ca`. Adapter le domaine dans `portal.php` pour une autre installation.
 5. Vérifier que le dossier parent de la racine Joomla est privé et accessible en écriture par PHP. Le composant y crée `lx-data`. Les données fictives sont créées au premier accès et conservées pendant les mises à jour. Ne jamais publier ce dossier. Pour plusieurs installations, isoler chacune dans son propre répertoire parent.
 6. Planifier toutes les cinq minutes `php /chemin/vers/joomla/administrator/components/com_locationxpress/cron.php`. Le script fonctionne en ligne de commande uniquement. La ligne datée « LocationXpress OK » confirme le passage. Le nombre entre parenthèses indique combien d’espaces ont été traités, site principal compris. Le tableau de bord rattrape aussi les échéances à l’ouverture.

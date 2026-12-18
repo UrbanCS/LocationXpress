@@ -28,6 +28,15 @@ try{
     $s['requests'][1]=['watch'=>true,'handled'=>false,'ready'=>false,'cid'=>1,'pids'=>[3]];
     saveState($base,'main',$base.'/data.json',$s,$old);
     $data=['id'=>3,'version'=>$s['version']];
+    $text=['en'=>['name'=>'Test generator','details'=>'Electrical equipment']];
+    denied(fn()=>run($base,'product.translate',$data+['texts'=>$text],true,$t,['rights'=>['rentals']]),'traduction réservée au droit inventaire');
+    $call('product.translate',['id'=>3,'texts'=>$text]);
+    $translated=$read();
+    ok($translated['products'][3]===$s['products'][3]+$text && $translated['jobs']===$s['jobs'] &&
+        $translated['messages']===$s['messages'] && $translated['requests']===$s['requests'],'traduction SQL isolée des réservations, avis et factures');
+    $event=end($translated['events']);
+    ok($event['op']==='product.translate' && $event['fields']===['en'],'journal de traduction sans contenu');
+    $data['version']=$translated['version'];
     foreach([['rentals'],['customers'],[]] as $rights)
         denied(fn()=>run($base,'product.archive',$data,true,$t,['rights'=>$rights]),'droit inventaire obligatoire');
     denied(fn()=>run($base,'product.archive',$data,false,$t),'accès public refusé');
@@ -39,6 +48,7 @@ try{
     ok($event['op']==='product.archive' && $event['fields']===['archivedAt'],'historique de la fiche');
     denied(fn()=>$call('product.restore',$data),'version périmée refusée');
     denied(fn()=>$call('product.archive',['id'=>3]),'double archivage refusé');
+    denied(fn()=>$call('product.translate',['id'=>3,'texts'=>$text]),'traduction d’une archive refusée');
     $catalog=$public();
     ok(!isset($catalog['products'][3]) && $catalog['products'][2]['accessories']===[],'retrait du catalogue et des accessoires publics');
     denied(fn()=>run($base,'inquiry',['pids'=>[3],'consent'=>true],false,$t),'ancienne sélection publique refusée','Produit inconnu');

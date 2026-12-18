@@ -2,7 +2,7 @@
 namespace LX;
 require_once __DIR__.'/access.php';
 require_once __DIR__.'/places.php';
-const LX_VERSION='2.1.8';
+const LX_VERSION='2.1.9';
 
 function faviconLinks(string $root='/'):void {
     $base=htmlspecialchars($root.'media/com_locationxpress/',ENT_QUOTES);

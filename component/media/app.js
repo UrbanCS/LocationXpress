@@ -158,7 +158,11 @@ const primary=(l,o,a='',i='plus')=>btn(l,o,a,i,'primary');
 const table=(rows,titles)=>cells(rows,titles,'simple');
 const matches=(...items)=>fold(items.join(' ')).includes(fold(query));
 function inventory(list){
- return table(list.map(p=>row('product',p.id,[`<span class="tool">${pic(p)}<span>${esc(p.name)}<small>${esc(p.sku)}</small>${p.reviewLine||p.hidden?tag('Hors catalogue','blue'):''}</span></span>`,esc(p.cat),tag(p.free+' / '+p.stock,p.free?'green':'red'),p.service+' en entretien',rentalOffer(p)])),['Équipement','Catégorie','Disponible','Service','Tarif'])
+ return table(list.map(p=>{
+  const other=p.fr?.name||p.en?.name;
+  const title=esc(p.name)+(other&&other!==p.name?'<small>'+esc(other)+'</small>':'');
+  return row('product',p.id,[`<span class="tool">${pic(p)}<span>${title}<small>${esc(p.sku)}</small>${p.reviewLine||p.hidden?tag('Hors catalogue','blue'):''}</span></span>`,esc(p.cat),tag(p.free+' / '+p.stock,p.free?'green':'red'),p.service+' en entretien',rentalOffer(p)])
+ }),['Équipement','Catégorie','Disponible','Service','Tarif'])
 }
 function people(list){
  return table(list.map(c=>row('client',c.id,[clientName(c),esc(c.email),esc(c.phone),tag(data.types[c.type],c.type),jobs.filter(j=>j.cid===c.id).length+' dossiers'])),['Client','Courriel','Téléphone','Paiement','Historique'])
@@ -319,7 +323,7 @@ function draw(){
  if(query){
    html=toolbar('Résultats',btn('Effacer','clear','','x'))+
    section('Clients','users',people(customers.filter(c=>matches(c.name,c.email,c.phone))))+
-   section('Outils','wrench',inventory(orderedInventory(products.filter(p=>matches(p.name,p.sku,p.cat)),inventoryOrder)),inventorySort())+
+   section('Outils','wrench',inventory(orderedInventory(products.filter(p=>matches(p.name,p.sku,p.cat,p.fr?.name,p.en?.name,p.fr?.cat)),inventoryOrder)),inventorySort())+
    section('Dossiers','calendar-days',listing(jobs.filter(j=>matches('L-'+j.id,client(j).name,...j.lines.map(l=>l.name+' '+l.sku),...j.bills.map(b=>b.number)))));
  }else switch(page){
  case 'dashboard':html=dashboard();break;
@@ -387,15 +391,16 @@ function productForm(id=''){
  const p=id?data.products[id]:{stock:1};
  const dollars=(l,f)=>amount(l,f,(p[f]||0)/100);
  if(p.archivedAt)return archivedProduct(id);
- show(id?'Modifier l’équipement':'Ajouter un outil',archiveControls(p)+(p.reviewLine?'<p>'+tag('Hors catalogue','blue')+' Inventaire complet · Ligne '+p.reviewLine+'</p>':'')+form('product',fields(
- input('Code','sku',p.sku,'text',p.reviewLine?'readonly':'required')+input('Nom','name',p.name,'text','required')+
+ show(id?'Modifier l’équipement':'Ajouter un outil',archiveControls(p)+(p.reviewLine?'<p>'+tag('Hors catalogue','blue')+' Inventaire complet · Ligne '+p.reviewLine+'</p>':'')+form('product',
+ equipmentEditor(p)+'<h3>Inventaire et tarifs</h3>'+fields(
+ input('Code','sku',p.sku,'text',p.reviewLine?'readonly':'required')+
  input('Catégorie','cat',p.cat,'text','required list="categories"')+'<datalist id="categories">'+cats().map(g=>'<option>'+esc(g.name)+'</option>').join('')+'</datalist>'+
  select('Illustration','pic',['Mini-pelle','Nacelle','Génératrice','Scie','Plaque','Perforateur','Générique'],p.pic??6)+
  amount('Unités de location','stock',p.stock,1)+amount('En entretien','service',p.service||0,1)+
  dollars('Demi-journée ($)','half')+dollars('Journée ($)','day')+dollars('Semaine ($)','week')+dollars('28 jours ($)','month')+
  (p.reviewLine?'':dollars('Prix de vente ($)','price')+amount('Stock de vente','saleStock',p.saleStock||0,1)))+
  descriptionEditor(p)+input('Travaux à prévoir','serviceNote',p.serviceNote),'Enregistrer',id),true);
- mountEditor(p.details||'')
+ mountEquipmentEditor(p)
 }
 function showClient(id){
  const c=customer(id);
@@ -860,8 +865,10 @@ document.addEventListener('submit',async e=>{
    }
    if(a==='catalogFile'){await catalogPreview(obj);return}
    if(a==='product'){
+     obj.texts=f.readTexts();
+     if(f.onlyTexts()){await save('product.translate',{id:Number(id),texts:obj.texts});return}
      obj.accessories=new FormData(f).getAll('accessories').map(Number);
-     obj.details=f.readDescription()
+     delete obj.extraSearch
    }
    if(a==='branding'){
      if(obj.image.size>1048576)throw Error('Choisissez un logo de 1 Mo maximum.');
