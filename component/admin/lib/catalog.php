@@ -8,7 +8,7 @@ function syncCatalog(array &$s,array $in,bool $commit):array {
     $known=$seen=$terms=[];$add=0;$hidden=[];
     foreach ($s['products'] as $id=>$p) {
         if (isset($p['source'])) $known[$p['source']]=$id;
-        if (!empty($in['hideExamples']) && empty($p['hidden']) && $id<=6 &&
+        if (!empty($in['hideExamples']) && empty($p['archivedAt']) && empty($p['hidden']) && $id<=6 &&
             $p['sku']===['EX-17','EL-26','GE-08','SC-14','CO-90','PE-32'][$id-1]) {
             $hidden[]=$p['name'];$s['products'][$id]['hidden']=true;
         }
@@ -33,6 +33,15 @@ function syncCatalog(array &$s,array $in,bool $commit):array {
     if ($commit) check(($in['confirm']??'')===$hash,'Le catalogue a changé. Vérifiez le fichier de nouveau.');
     return ['company'=>$s['config']['company'],'added'=>$add,'existing'=>count($rows)-$add,'hidden'=>$hidden,'terms'=>$terms,'hash'=>$hash];
 }
+// The record, SKU, original visibility and historical contract lines stay intact.
+function archiveProduct(array &$s,int $id,bool $archive):array {
+    check(isset($s['products'][$id]),'Équipement introuvable.');
+    $p=&$s['products'][$id];
+    check(empty($p['archivedAt'])===$archive,'Le statut de cet équipement a changé. Actualisez l’inventaire.');
+    $p['archivedAt']=$archive?$s['now']:0;
+    $notice=$archive?'Équipement archivé.':(inCatalog($p)?'Équipement rétabli dans l’inventaire et le catalogue public.':'Équipement rétabli hors catalogue public.');
+    return compact('id','notice');
+}
 function saveProduct(array &$s,array $in,int $id):int {
     $p=product($in);
     $old=$s['products'][$id]??[];
@@ -46,7 +55,12 @@ function saveProduct(array &$s,array $in,int $id):int {
     $p['hidden']=!empty($in['hidden']) || isset($old['reviewLine']);
     $links=$in['accessories']??$old['accessories']??[];
     check(is_array($links) && count($links)<=40,'Sélectionnez au plus 40 accessoires.');
-    foreach($links as $other)check(is_int($other) && $other!==$id && isset($s['products'][$other]),'Accessoire non valide.');
-    $p['accessories']=array_values(array_unique($links));
+    // Existing archived links are dormant. A normal edit must not lose them.
+    $dormant=array_filter($old['accessories']??[],fn($k)=>!empty($s['products'][$k]['archivedAt']));
+    foreach($links as $other)check(is_int($other) && $other!==$id && isset($s['products'][$other]) &&
+        (empty($s['products'][$other]['archivedAt']) || in_array($other,$dormant,true)),'Accessoire non valide.');
+    $links=array_unique(array_merge($links,$dormant));
+    check(count($links)<=40,'Maximum de 40 accessoires, y compris les accessoires archivés.');
+    $p['accessories']=array_values($links);
     return updateProduct($s,$p,$id);
 }

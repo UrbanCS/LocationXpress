@@ -1,10 +1,16 @@
 # Vérification de la démo LocationXpress
 
-**17 décembre 2026 · Joomla · Version 2.1.0**
+**17 décembre 2026 · Joomla · Version 2.1.1**
 
 [Gestion](https://locationxpress.ca/gestion/) · [Démo sur invitation](https://locationxpress.ca/gestion/demo/) · [Accès du personnel](https://locationxpress.ca/administrator/index.php?option=com_locationxpress#acces) · [Catalogue public](https://locationxpress.ca/index.php?option=com_locationxpress) · [Paiements](https://locationxpress.ca/administrator/index.php?option=com_locationxpress#paiements)
 
 La démo est installée. Le compte Square du client n’est pas connecté. Les paiements et les SMS restent simulés. Les courriels et rappels sont activés pour les dossiers réels autorisés dans l’espace client. La démo sans compte reste entièrement simulée. Deux courriels de test ont été reçus dans Outlook. Aucun locataire contacté, aucun SMS envoyé et aucun débit effectué.
+
+## Contrôles de la version 2.1.1
+
+- Les 32 contrôles de `php -d disable_functions=mail dev/archive-tests.php` couvrent les permissions, les demandes, les disponibilités, les anciens dossiers, les accessoires, le relevé privé, les réimportations et la restauration. Les 502 contrôles de la suite ont réussi, ainsi que la génération des trois PDF de test.
+- Essais locaux dans le navigateur sur ordinateur et dans un cadre de 390 pixels. Archivage, annulation, restauration, contrôle des sélecteurs de location et de réservation. Un équipement interne restauré est resté privé. Le retrait puis la restauration d’une fiche publique ont fait passer le catalogue de 194 à 193 fiches, puis à 194.
+- Installation en ligne par Joomla. Les 51 fichiers correspondent à l’archive. Sauvegarde chiffrée et vérification de restauration SQL avant et après installation. Les deux espaces conservent leurs 243 contrats au total, chacun de leurs catalogues affiche 194 fiches et le relevé privé de l’entreprise contient toujours 1 180 lignes. Vérification avec Webaction de la confirmation suivie d’une annulation. Aucun équipement archivé sur le site lors du déploiement.
 
 ## Contrôles de la version 2.1.0
 

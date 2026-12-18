@@ -11,6 +11,7 @@ const PAYMENT_LABELS=['counter'=>'Paiement au comptoir','simulation'=>'Simulatio
 function updateProduct(array &$s,array $p,int $id):int {
     if (!$id) $id=nextId($s['products']);
     else check(isset($s['products'][$id]),'Produit introuvable.');
+    check(empty($s['products'][$id]['archivedAt']),'Équipement archivé. Restaurez la fiche avant de la modifier ou de réimporter ce code.');
     $p+=array_intersect_key($s['products'][$id]??[],array_flip(['source','photo','term','offer','accessories','hidden']));
     // Only a reservation from the original sheet can create this association.
     // Editing a rental item can never turn it into a public product.
@@ -84,6 +85,9 @@ function action(array &$s,string $a,array $in,bool $admin,array $settings):array
                 applyBrand($s,$in);return [];
             case 'product':
                 return ['id'=>saveProduct($s,$in,$id)];
+            case 'product.archive':case 'product.restore':
+                check(is_int($in['id']??null),'Sélectionnez un équipement.');
+                return archiveProduct($s,$id,$a==='product.archive');
             case 'import':
                 require_once __DIR__.'/import.php';
                 return importStock($s,$in);
@@ -170,6 +174,9 @@ function action(array &$s,string $a,array $in,bool $admin,array $settings):array
                 check(!held($j),'Réglez d’abord le dépôt de garantie.');
                 check(!paid($j) && !billed($j),'Dossier déjà payé ou facturé.');
                 if ($j['sale']) foreach ($j['lines'] as $l) $s['products'][$l['pid']]['saleStock']+=$l['qty'];
+            } elseif (in_array($state,['quote','order'],true)) {
+                foreach ($j['lines'] as $line)check(empty($s['products'][$line['pid']]['archivedAt']),
+                    'Restaurez l’équipement archivé avant de confirmer ce dossier.');
             }
             if (in_array($dest,['booked','active'])) {
                 check($j['end']>$now,'Dates dépassées. Créez une nouvelle réservation.');

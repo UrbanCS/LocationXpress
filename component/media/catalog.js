@@ -1,4 +1,56 @@
 'use strict';
+function offCatalog(p){return !!(p.hidden||p.reviewLine)}
+function archiveDate(p){
+ return new Date(p.archivedAt*1000).toLocaleDateString('fr-CA',{timeZone:tz,day:'numeric',month:'short',year:'numeric'})
+}
+function inventoryFilters(){
+ const tabs=[['','Inventaire actif',products.length],['internal','Hors catalogue',products.filter(offCatalog).length],['archives','Archives',archivedProducts.length]];
+ return '<div class="actions inventoryTabs" role="group" aria-label="Vue de l’inventaire">'+tabs.map(([key,label,n])=>
+  '<button class="btn '+(filter===key?'dark':'')+'" aria-pressed="'+(filter===key)+'" data-op="filter" data-arg="inventory/'+key+'">'+
+  (key==='archives'?icon('inbox',17):'')+label+' ('+n+')</button>').join('')+'</div>'
+}
+function archiveList(){
+ const list=archivedProducts.filter(p=>matches(p.name,p.sku,p.cat));
+ return toolbar('Inventaire / Outils',btn('Retour à l’inventaire','page','inventory','arrow-left'))+
+  section('Équipements archivés','inbox',inventoryFilters()+
+   (list.length?'<p class="hint">Ouvrez une fiche pour consulter ses détails'+(allowed('inventory')?' ou la restaurer':'')+'. Les contrats existants restent accessibles.</p>'+
+     table(list.map(p=>row('archivedProduct',p.id,[
+       '<span class="tool">'+pic(p)+'<span>'+esc(p.name)+'<small>'+esc(p.sku)+'</small></span></span>',
+       esc(p.cat),archiveDate(p),p.stock+' unité'+(p.stock>1?'s':''),allowed('inventory')?'Restaurer…':'Consulter'
+     ])),['Équipement','Catégorie','Archivé le','Parc locatif','Action']):
+     empty(query?'Aucun équipement archivé ne correspond à la recherche.':'Aucun équipement archivé.')))
+}
+function wasPublic(p){return !offCatalog(p)&&(p.stock>0||!!p.source)}
+function archiveControls(p){
+ if(!p.id||!allowed('inventory'))return '';
+ return '<div class="archiveBar actions">'+tag(offCatalog(p)?'Hors catalogue':wasPublic(p)?'Catalogue public':'Inventaire actif',offCatalog(p)?'blue':'')+
+  btn('Archiver','askArchive',p.id,'inbox')+'</div>'
+}
+function archivePrompt(id,open){
+ const p=data.products[id],body=$('.dialogbody',modal),bar=$('.archiveBar',body),form=$('form',body);
+ if(!allowed('inventory')||!p||p.archivedAt||!bar||!form)return;
+ form.hidden=bar.hidden=open;
+ $('.archiveConfirm',body)?.remove();
+ $('.dialoghead h2',modal).textContent=open?'Archiver cet équipement ?':'Modifier l’équipement';
+ $('.error',body).textContent='';
+ if(!open){$('button',bar).focus();return}
+ const current=[...active,...booked].filter(j=>j.lines.some(l=>l.pid===+id));
+ body.insertAdjacentHTML('beforeend','<div class="archiveConfirm"><div class="tool">'+pic(p)+'<strong>'+esc(p.name)+' · '+esc(p.sku)+'</strong></div>'+
+   '<p>La fiche quittera l’inventaire actif'+(wasPublic(p)?' et le catalogue public':'')+'. Elle ne sera plus proposée pour de nouvelles locations, réservations ou ventes.</p>'+
+   (current.length?'<p class="flowHint">Les engagements en cours restent valides pour '+current.length+' dossier'+(current.length>1?'s':'')+'. Vous pourrez honorer les réservations et enregistrer les retours.</p>':'')+
+   '<p>Les contrats et factures sont conservés. Vous pourrez restaurer la fiche dans <b>Archives</b>.</p>'+
+   '<p class="hint">Les modifications non enregistrées de cette fiche seront perdues.</p>'+
+   '<div class="actions">'+btn('Annuler','cancelArchive',id)+primary('Confirmer l’archivage','doArchive',id,'inbox')+'</div></div>');
+ modal.scrollTop=0;$('[data-op="cancelArchive"]',body).focus()
+}
+function archivedProduct(id){
+ const p=data.products[id];
+ if(!p?.archivedAt)return;
+ show('Équipement archivé','<div class="tool">'+pic(p)+'<strong>'+esc(p.name)+'</strong></div>'+
+   summary([['Code',p.sku],['Catégorie',p.cat],['Archivé le',archiveDate(p)],['Unités de location',p.stock],['En entretien',p.service],['Tarif',rentalOffer(p)]])+
+   (allowed('inventory')?'<p class="flowHint">'+(wasPublic(p)?'La restauration remettra cet équipement dans l’inventaire actif et le catalogue public.':'La restauration remettra cet équipement dans l’inventaire actif. Il restera hors du catalogue public.')+'</p>'+
+    '<div class="actions">'+btn('Annuler','close')+primary('Restaurer','doRestore',id,'rotate-ccw')+'</div>':''))
+}
 const terms={day:'24 h',week:'7 jours',ten:'jour · 10 jours minimum'};
 const rentalOffer=p=>p.offer?'À partir de '+money(p.offer)+' / '+terms[p.term]:p.day?money(p.day)+' / jour':'Sur demande';
 function descriptionEditor(p){
@@ -6,7 +58,7 @@ function descriptionEditor(p){
    '<p class="hint">Le tarif publié reprend la journée ou la semaine selon la durée. Indiquez les unités et les quatre tarifs avant toute location.</p>':'')+
   (!p.reviewLine?'<label class="check"><input name="hidden" type="checkbox" '+(p.hidden?'checked':'')+'> Garder hors catalogue public</label>':'')+
   editorMarkup()+
-  '<details class="extras"><summary>Accessoires optionnels ('+(p.accessories?.length||0)+')</summary>'+
+  '<details class="extras"><summary>Accessoires optionnels ('+(p.accessories||[]).filter(id=>!data.products[id]?.archivedAt).length+')</summary>'+
   input('Rechercher un accessoire','extraSearch','','search')+'<div class="pickList">'+products.filter(x=>x.id!==p.id).map(x=>
    '<label class="check"><input type="checkbox" name="accessories" value="'+x.id+'" '+(p.accessories?.includes(x.id)?'checked':'')+'>'+esc(x.name+' · '+x.sku)+(x.hidden||x.reviewLine?' · Interne':'')+'</label>').join('')+'</div></details>'
 }
@@ -33,7 +85,7 @@ function productInfo(id){
 }
 function orderExtras(f){
  const pids=readOrder().lines.map(l=>l.pid);
- const items=[...new Set(pids.flatMap(id=>data.products[id]?.accessories||[]))].filter(k=>!pids.includes(k)).map(k=>data.products[k]).filter(p=>p&&(f.dataset.state==='sale'?p.saleStock:p.stock));
+ const items=[...new Set(pids.flatMap(id=>data.products[id]?.accessories||[]))].filter(k=>!pids.includes(k)).map(k=>data.products[k]).filter(p=>p&&!p.archivedAt&&(f.dataset.state==='sale'?p.saleStock:p.stock));
  $('#orderExtras',f).innerHTML=items.length?'<h3>Accessoires optionnels</h3><div class="actions">'+items.map(p=>btn(p.name,'addExtra',p.id,'plus')).join('')+'</div>':''
 }
 let catalogBatch;

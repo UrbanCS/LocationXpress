@@ -31,7 +31,7 @@ function after(int $start,int $days):int {return strtotime("+$days days",$start)
 function token():string {return bin2hex(random_bytes(24));}
 function nextId(array $list):int {return $list?max(array_keys($list))+1:1;}
 function inCatalog(array $product):bool {
-    return empty($product['hidden']) && !isset($product['reviewLine']) && ($product['stock']>0 || !empty($product['source']));
+    return empty($product['archivedAt']) && empty($product['hidden']) && !isset($product['reviewLine']) && ($product['stock']>0 || !empty($product['source']));
 }
 function product(array $p):array {
     $r=['sku'=>mb_strtoupper(field($p,'sku',40,true)),'name'=>field($p,'name',100,true),
@@ -97,6 +97,8 @@ function peak(array $s,int $pid,int $from,int $to,int $skip=0):int {
 }
 function available(array $s,int $pid,int $from,int $to,int $skip=0):int {
     $p=$s['products'][$pid];
+    // Honour an already confirmed booking or an extension of an existing rental.
+    if (!empty($p['archivedAt']) && !in_array($s['jobs'][$skip]['state']??'',['booked','active'],true)) return 0;
     return max(0,$p['stock']-$p['service']-peak($s,$pid,$from,$to,$skip));
 }
 function reserve(array $s,array $j,int $end): void {
@@ -186,6 +188,7 @@ function addJob(array &$s,array $in,bool $sample=false,array $binding=['env'=>'s
         $pid=(int)($item['pid']??0);
         check(isset($s['products'][$pid]) && !isset($lines[$pid]),'Produit absent ou en double. Ajustez la quantité.');
         $p=$s['products'][$pid]; $qty=countUnits($item['qty']??0,1);
+        check(empty($p['archivedAt']),'Équipement archivé. Choisissez un autre équipement ou restaurez la fiche.');
         if (!$sale && ($p['term']??'')==='ten') check($end>=after($start,10),'Minimum de 10 jours pour '.$p['name'].'.');
         check($sale?$qty<=$p['saleStock']:$p['stock']>0,'Stock insuffisant pour '.$p['name']);
         if ($sale) $s['products'][$pid]['saleStock']-=$qty;

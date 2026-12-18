@@ -2,7 +2,7 @@
 namespace LX;
 require_once __DIR__.'/access.php';
 require_once __DIR__.'/places.php';
-const LX_VERSION='2.1.0';
+const LX_VERSION='2.1.1';
 
 function inviteCookie(string $value,bool $local=false):void {
     setcookie($local?'LXActivation':'__Host-LXActivation',$value,['path'=>'/','httponly'=>true,'samesite'=>'Lax',

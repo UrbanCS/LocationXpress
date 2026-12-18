@@ -105,6 +105,16 @@ main{max-width:1840px;margin:auto;padding:var(--gap);display:grid;gap:var(--gap)
 .actions{gap:8px;flex-wrap:wrap}
 .toolbar{padding:6px 0;flex-wrap:wrap}
 .toolbar h2{font-size:24px}
+.inventoryTabs{margin-bottom:14px}
+.inventoryTabs .btn{min-height:36px;font-weight:600}
+.inventoryTabs .btn[aria-pressed=true]{background:var(--ink);color:white}
+.archiveBar{justify-content:space-between;padding-bottom:12px;border-bottom:1px solid var(--line);margin-bottom:14px}
+.archiveBar[hidden],form[data-task=product][hidden]{display:none}
+.archiveBar button{color:#37495d;background:#f1f4f7}
+.archiveBar button:hover{color:#9e3e00;background:#fff1e3}
+.archiveConfirm{max-width:620px;margin:auto;line-height:1.55}
+.archiveConfirm strong{overflow-wrap:anywhere}
+.archiveConfirm .actions{justify-content:flex-end;margin-top:18px}
 dialog{border:none;border-radius:18px;padding:0;width:min(630px,95vw);max-width:95vw;max-height:92dvh;box-shadow:0 20px 65px #0b14283d;color:var(--ink)}
 dialog::backdrop,.shade{background:#0c152b75;backdrop-filter:blur(3px)}
 dialog.wide{width:min(890px,95vw)}

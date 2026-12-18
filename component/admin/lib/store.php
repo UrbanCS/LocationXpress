@@ -149,6 +149,16 @@ function run(string $dir,string $a,array $in,bool $admin,?int $time=null,array $
         $exists=$stored!==null;
         $s=$stored??seed($now);
         $s['now']=$now;
+        if (in_array($a,['product.archive','product.restore'],true)) {
+            // No processing of outstanding reminders or invoices during archival.
+            check($admin && $exists,'Accès refusé.');
+            check(($in['version']??null)===$s['version'],'Données modifiées ailleurs. Actualisez avant de réessayer.');
+            $result=action($s,$a,$in,true,$settings);
+            recordChange($s,$stored,$a,$ctx,$result['id']);
+            $s['version']++;
+            saveState($base,$tenant,$path,$s,$stored);
+            return ['result'=>$result,'data'=>present($s,true,[],$settings)];
+        }
         if ($a==='tick' || str_starts_with($a,'mail.')) {
             $persistMail=function(array $state)use($base,$tenant,$path,&$stored){
                 saveState($base,$tenant,$path,$state,$stored);

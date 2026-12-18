@@ -53,7 +53,7 @@ function countSummary(array $rows):array {
 
 function stockReview(array &$state,string $op,array $in,string $tenant,int $now):array {
     $review=$state['stockReview']??null;
-    $meta=['company'=>$state['config']['company'],'tenant'=>$tenant,'active'=>count($state['products']),
+    $meta=['company'=>$state['config']['company'],'tenant'=>$tenant,'active'=>count(array_filter($state['products'],fn($p)=>empty($p['archivedAt']))),
         'catalogHash'=>hash('sha256',json_encode($state['products'],JSON_THROW_ON_ERROR))];
     if ($op==='preview' || $op==='import') {
         check(field($in,'tenant',32,true)===$tenant,'L’entreprise a changé. Rouvrez Inventaire complet.');
@@ -115,6 +115,7 @@ function reviewView(array $result,array $state,array $ctx):array {
     $linked=[];
     foreach (reviewProducts($state) as $n=>$p) {
         $linked[$n]=array_intersect_key($p,array_flip(['name','stock','half','day','week','month']));
+        if (!empty($p['archivedAt'])) $linked[$n]['archived']=true;
     }
     $result['booking']=['version'=>$state['version'],'groups'=>reviewGroups($result['rows']),
         'linked'=>$linked,'tax'=>$state['config']['tax'],'setup'=>in_array('inventory',$ctx['rights'],true),
@@ -129,10 +130,12 @@ function reviewSelection(array $s,array $in,string $tenant):array {
     $items=$in['items']??null;
     check(is_array($items) && count($items)>0 && count($items)<=50,'Choisissez de 1 à 50 équipements.');
     $groups=reviewGroups($review['rows']);
+    $linked=reviewProducts($s);
     $selection=[];
     foreach ($items as $item) {
         check(is_array($item) && is_int($item['line']??null) && isset($groups[$item['line']]),'Ligne inconnue.');
         $n=$groups[$item['line']];
+        check(empty($linked[$n]['archivedAt']),'Équipement archivé. Rouvrez l’inventaire ou contactez le responsable.');
         check(!isset($selection[$n]),'Deux lignes désignent le même équipement. Ajustez la quantité sur une seule ligne.');
         $selection[$n]=$item;
     }

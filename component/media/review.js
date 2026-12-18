@@ -98,14 +98,14 @@ function reviewResults(){
   const v=r.rows[n];
    if(r.booking){
     const group=r.booking.groups[n],p=r.booking.linked[group],chosen=r.selected.has(group);
-    const canSelect=p?p.stock>0:r.booking.setup;
+    const canSelect=p?!p.archived&&p.stock>0:r.booking.setup;
     const title='<b>'+esc(p?.name||v[1]||'Sans description')+'</b><small>'+esc([v[0],v[2],v[3]].filter(Boolean).join(' · '))+' · Ligne '+n+'</small>';
-    const status=p?tag(money(p.day)+' / j','green')+'<small>Stock · '+p.stock+'</small>':tag('À configurer','yellow');
+    const status=p?.archived?tag('Archivé','blue'):p?tag(money(p.day)+' / j','green')+'<small>Stock · '+p.stock+'</small>':tag('À configurer','yellow');
     return '<div class="reviewItem">'+
       (canSelect?'<button class="pickItem" data-op="reviewSelect" data-arg="'+n+'" aria-label="Sélectionner la ligne '+n+'" aria-pressed="'+chosen+'">'+(chosen?icon('check',16):'')+'</button>':'<span></span>')+
       (r.limited?'<div>'+title+'</div>':'<button class="reviewInfo" data-op="reviewLine" data-arg="'+n+'">'+title+
        '<small>'+(doneLabel(r,n))+'</small></button>')+
-      '<div>'+status+'</div>'+(canSelect?primary('Réserver','reviewBook',n,'calendar-check'):'<small>'+(p?'Stock nul':'Voir le responsable')+'</small>')+'</div>'
+      '<div>'+status+'</div>'+(canSelect?primary('Réserver','reviewBook',n,'calendar-check'):'<small>'+(p?.archived?'Indisponible':p?'Stock nul':'Voir le responsable')+'</small>')+'</div>'
    }
   return row('reviewLine',n,[
    '<b>'+esc(v[0])+'</b><small>'+esc(v[1]||'Sans description')+'</small>',
@@ -127,7 +127,7 @@ function doneLabel(r,n){
 function reviewLine(n){
  const r=review,v=r.rows[n],c=r.checks[n];
  const detail=v.map((value,i)=>'<div><dt>'+String.fromCharCode(65+i)+' · '+esc(r.columns[i])+'</dt><dd>'+esc(value||'—')+'</dd></div>').join('');
- show('Ligne '+n+' · '+v[0],btn('Retour au relevé','reviewList')+' '+(r.booking?primary('Réserver','reviewBook',n,'calendar-check'):'')+' '+r.flags[n].map(k=>tag(reviewFlags[k],'yellow')).join(' ')+
+ show('Ligne '+n+' · '+v[0],btn('Retour au relevé','reviewList')+' '+(r.booking?.linked[r.booking.groups[n]]?.archived?tag('Archivé','blue'):r.booking?primary('Réserver','reviewBook',n,'calendar-check'):'')+' '+r.flags[n].map(k=>tag(reviewFlags[k],'yellow')).join(' ')+
   '<dl class="countDetail">'+detail+'</dl>'+
   form('reviewCheck','<label>Note privée<textarea name="note" maxlength="500">'+esc(c?.note)+'</textarea></label>'+
    '<label class="check"><input type="checkbox" name="checked" '+(c?.checked?'checked':'')+'> Ligne vérifiée</label>'+
@@ -165,6 +165,7 @@ function reviewItem(n){
 }
 function bookReview(n){
  const r=review,b=r.booking,items=n?[n]:[...r.selected.values()];
+ if(items.some(i=>b.linked[b.groups[i]]?.archived))return toast('Équipement archivé. Choisissez un autre équipement.')
  const start=local(data.now+86400);
  const clients=b.delegated?'':customerPicker('',true);
  const contact=b.delegated||allowed('customers')?'<fieldset class="bookingContact"><legend>Nouvelle fiche client</legend>'+

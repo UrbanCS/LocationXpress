@@ -21,7 +21,7 @@ const sum=(list,key)=>list.reduce((n,x)=>n+x[key],0),totalPaid=j=>sum(j.payments
 const nav={dashboard:['Tableau de bord','house'],rentals:['Locations','calendar-days'],clients:['Clients','users'],inventory:['Inventaire / Outils','hammer'],bookings:['Réservations','calendar-check'],routes:['Tournées','truck'],orders:['Commandes et devis','clipboard-list'],service:['Entretien et service','wrench'],billing:['Facturation','file-text'],leads:['Demandes','inbox'],messages:['Communications','messages-square'],reports:['Rapports','chart-no-axes-column'],settings:['Paramètres','settings']};
 const logo=`<div class="logo">${icon('calendar-check',47)}<div>LOCATION<br><strong>XPRESS</strong></div></div>`;
 const colors=['#2382e5','#ff8a0d','#24c78e','#8764d5','#f84e4e','#acb4bd','#12a5b0'];
-let data,page='dashboard',products,jobs,customers,active,booked,requests,messages,query='',filter='',selection=new Set(),category='',busy=false,timer,returnView=null;
+let data,page='dashboard',products,archivedProducts,jobs,customers,active,booked,requests,messages,query='',filter='',selection=new Set(),category='',busy=false,timer,returnView=null;
 const portal=()=>{const [key,id,token]=location.hash.slice(1).split('/');return !admin&&key==='dossier'?{id,token}:{}};
 const link=j=>location.origin+publicURL+'#dossier/'+j.id+'/'+j.token;
 const job=id=>data.jobs[id], customer=id=>data.customers[id], client=j=>customer(j.cid);
@@ -40,7 +40,12 @@ async function call(action,input={}){
  const payload=await response.json();if(payload.error)throw Error(payload.error);return payload
 }
 function apply(d){
- data=d;products=values(data.products);jobs=values(data.jobs).reverse();customers=values(data.customers).sort(clientCompare);
+ data=d;
+ const stock=values(data.products);
+ products=stock.filter(p=>!p.archivedAt);
+ archivedProducts=stock.filter(p=>p.archivedAt).sort((a,b)=>b.archivedAt-a.archivedAt);
+ if(!admin)for(const id of selection)if(!data.products?.[id])selection.delete(id);
+ jobs=values(data.jobs).reverse();customers=values(data.customers).sort(clientCompare);
  active=jobs.filter(j=>j.state==='active');booked=jobs.filter(j=>j.state==='booked').sort((a,b)=>a.start-b.start);
  requests=values(data.requests).reverse();messages=values(data.messages).reverse();
 }
@@ -88,10 +93,14 @@ const tool=j=>`<span class="tool">${pic(j.lines[0])}<span>${esc(j.lines[0].name)
 function listing(list,mini=false){
  return cells(list.map(j=>row('job',j.id,['L-'+j.id,clientName(client(j)),tool(j),date(j.start,!mini),j.sale?'—':date(j.end,!mini),status(j)])),['Nº','Client','Outil / Équipement','Début','Retour prévu','Statut'],'contract '+(mini?'mini':''))
 }
-function cats(){
+function cats(includeArchivedRentals=false){
  const groups={};
  for(const p of products){const key='c'+p.cat;groups[key]??={name:p.cat,p,free:0,n:0};groups[key].free+=p.free}
- for(const j of active)for(const l of j.lines){const g=groups['c'+data.products[l.pid].cat];g.n+=l.qty}
+ if(includeArchivedRentals)for(const j of active)for(const l of j.lines){
+  const name=data.products[l.pid].cat;
+  const g=groups['c'+name]??={name,n:0};
+  g.n+=l.qty
+ }
  return values(groups)
 }
 function alerts(){return [
@@ -107,7 +116,7 @@ function alertList(all=false){
  return rows.length?rows.slice(0,all?rows.length:3).join(''):empty('Aucune alerte.')
 }
 function ring(){
- const groups=cats().filter(g=>g.n).sort((a,b)=>b.n-a.n), total=sum(groups,'n');let at=0;
+ const groups=cats(true).filter(g=>g.n).sort((a,b)=>b.n-a.n), total=sum(groups,'n');let at=0;
  const stops=groups.map((g,i)=>{const start=at;at+=g.n*100/total;return colors[i%colors.length]+' '+start+'% '+at+'%'}).join(',');
  return `<div class="split"><div class="ring" style="background:${total?'conic-gradient('+stops+')':'#eee'}"><div><b>${total}</b>outils</div></div><div class="legend">${groups.map((g,i)=>`<div><i class="dot" style="background:${colors[i%colors.length]}"></i>${esc(g.name)}<b>${Math.round(100*g.n/total)} %</b></div>`).join('')}</div></div>`
 }
@@ -293,6 +302,7 @@ function squareDialog(op,k){
 function draw(){
  if(data.driver){driverScreen();return}
  let html='';const box=$('#content');
+ if(page==='inventory'&&filter==='archives'){box.innerHTML=archiveList();protectControls(box);return}
  if(query){
    html=toolbar('Résultats',btn('Effacer','clear','','x'))+
    section('Clients','users',people(customers.filter(c=>matches(c.name,c.email,c.phone))))+
@@ -315,9 +325,9 @@ function draw(){
    break}
  case 'clients':html=toolbar('Clients',groupBar()+primary('Ajouter un client','customer'))+section('Fiches clients','users',people(customers));break;
  case 'inventory':case 'service':{
-   let list=products.filter(p=>(!category||p.cat===category)&&(page!=='service'||p.service));
+   const list=products.filter(p=>(!category||p.cat===category)&&(page!=='service'||p.service)&&(filter!=='internal'||offCatalog(p)));
    html=toolbar(nav[page][0],(staff&&(data.reviewAccess||company&&(data.payments||allowed('rentals')))?btn('Inventaire complet','review','','package'):'')+(area==='joomla'&&data.payments?btn('Catalogue J. Connelly','catalogFile','','package'):'')+btn('Importer','import','','upload')+btn('Exporter','export','stock','download')+primary('Ajouter un outil','product'))+
-    section(category||list.length+' produits','package',inventory(list),category?btn('Tout voir','page','inventory','x'):'');
+    section(category||(page==='inventory'?'Équipements':list.length+' produits'),'package',(page==='inventory'&&!category?inventoryFilters():'')+inventory(list),category?btn('Tout voir','page','inventory','x'):'');
    if(page==='service')html+=section('Travaux prévus','wrench',list.map(p=>'<p><strong>'+esc(p.name)+'</strong> · '+esc(p.serviceNote||'À préciser')+'</p>').join('')+btn('Gérer le parc','page','inventory','arrow-right'));
    break}
  case 'billing':{
@@ -361,7 +371,8 @@ function customerForm(id='',resume=false){
 function productForm(id=''){
  const p=id?data.products[id]:{stock:1};
  const dollars=(l,f)=>amount(l,f,(p[f]||0)/100);
- show(id?'Modifier l’équipement':'Ajouter un outil',(p.reviewLine?'<p>'+tag('Hors catalogue','blue')+' Inventaire complet · Ligne '+p.reviewLine+'</p>':'')+form('product',fields(
+ if(p.archivedAt)return archivedProduct(id);
+ show(id?'Modifier l’équipement':'Ajouter un outil',archiveControls(p)+(p.reviewLine?'<p>'+tag('Hors catalogue','blue')+' Inventaire complet · Ligne '+p.reviewLine+'</p>':'')+form('product',fields(
  input('Code','sku',p.sku,'text',p.reviewLine?'readonly':'required')+input('Nom','name',p.name,'text','required')+
  input('Catégorie','cat',p.cat,'text','required list="categories"')+'<datalist id="categories">'+cats().map(g=>'<option>'+esc(g.name)+'</option>').join('')+'</datalist>'+
  select('Illustration','pic',['Mini-pelle','Nacelle','Génératrice','Scie','Plaque','Perforateur','Générique'],p.pic??6)+
@@ -378,12 +389,13 @@ function showClient(id){
  '<h3>Historique</h3>'+listing(jobs.filter(j=>j.cid==id))+'<h3>État de compte</h3>'+bills(invoices().filter(b=>b.j.cid==id))+btn('Imprimer','print','','printer'),true)
 }
 function lead(id){
- const r=data.requests[id],c=customer(r.cid),missing=r.pids.map(pid=>data.products[pid]).filter(p=>!p.stock);
+ const r=data.requests[id],c=customer(r.cid),items=r.pids.map(pid=>data.products[pid]),missing=items.filter(p=>!p.stock&&!p.archivedAt),archived=items.filter(p=>p.archivedAt);
  show('Demande nº '+id,summary([['Client',c.name],['Type de compte',partyKinds[c.kind||'other']],['Coordonnées',c.email+' '+c.phone],['Adresse du client',r.address||c.address||'À confirmer'],
  ['Remise',r.handoff?handoffText(r):'À confirmer'],['Début souhaité',r.start?local(r.start).replace('T',' '):'À confirmer'],['Durée',r.duration||'À confirmer'],
  ['Retour prévu',r.end?local(r.end).replace('T',' '):'À confirmer'],['Avis à l’équipe',r.notice||'Aucun envoi'],['Produits',r.pids.map(pid=>data.products[pid].name).join(', ')],['Demande',r.body],['Avis de disponibilité',r.ready?'Préparé':r.watch?'Demandé':'Non']])+
+ (archived.length?'<p class="flowHint">Équipement archivé · '+esc(archived.map(p=>p.name).join(', '))+'. Restaurez la fiche avant de préparer la soumission.</p>':'')+
  (missing.length?'<p class="hint">Confirmez les unités et les quatre tarifs de chaque article avant de préparer la soumission.</p>'+missing.map(p=>btn(p.name,'product',p.id)).join(''):'')+
- '<div class="actions">'+(missing.length?'':primary('Préparer une soumission','new','quote:'+c.id+':'+id))+btn('Voir la fiche','client',c.id)+(!r.handled?btn('Marquer comme traitée','handle',id):'')+'</div>')
+ '<div class="actions">'+(missing.length||archived.length?'':primary('Préparer une soumission','new','quote:'+c.id+':'+id))+btn('Voir la fiche','client',c.id)+(!r.handled?btn('Marquer comme traitée','handle',id):'')+'</div>')
 }
 function lineHTML(sale,pid='',qty=1){
  const options=Object.fromEntries([['','Sélectionner un outil'],...products.filter(p=>sale?p.saleStock:p.stock).map(p=>['p'+p.id,p.name+(p.reviewLine?' · '+p.sku+' · Hors catalogue':'')+' · '+money(sale?p.price:p.day)+(sale?'':' / j')])]);
@@ -456,7 +468,8 @@ function documentBody(j){
 }
 function showJob(id){
  const j=job(id),st=j.state, canPay=['booked','active','done','sale'].includes(st),enabled=st!=='cancel';
- let actions=Object.entries(stateActions[st]||{}).map(([k,v])=>primary(v,'move',id+':'+k)).join('');
+ const blocked=['quote','order'].includes(st)&&j.lines.some(l=>data.products[l.pid]?.archivedAt);
+ let actions=blocked?'<p class="flowHint">Restaurez les équipements archivés pour confirmer ce dossier.</p>':Object.entries(stateActions[st]||{}).map(([k,v])=>primary(v,'move',id+':'+k)).join('');
  if(st==='active')actions+=primary('Enregistrer le retour','return',id,'package-check');
  if(canPay&&j.total>billed(j))actions+=btn('Facturer','invoice',id,'receipt');
  if(canPay&&balance(j)>0)actions+=btn('Saisir un paiement','payment',id,'banknote');
@@ -693,6 +706,9 @@ async function handle(op,arg,el){
  case 'customer':customerForm(arg);break;
  case 'client':showClient(id);break;
  case 'product':productForm(arg);break;
+ case 'archivedProduct':archivedProduct(id);break;
+ case 'askArchive':case 'cancelArchive':archivePrompt(id,op==='askArchive');break;
+ case 'doArchive':case 'doRestore':await save(op==='doArchive'?'product.archive':'product.restore',{id:+id});break;
  case 'new':newJob(id,key,rid);break;
  case 'newCustomer':returnView=readOrder();customerForm('',true);break;
  case 'length':{
